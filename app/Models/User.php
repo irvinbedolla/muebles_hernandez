@@ -19,6 +19,7 @@ class User extends Authenticatable
         'email',
         'username',
         'password',
+        'role',
         'is_active',
     ];
 
@@ -26,22 +27,16 @@ class User extends Authenticatable
 
     protected $casts = ['is_active' => 'boolean'];
 
-    /**
-     * Relación con Roles especificando la tabla pivote y las llaves foráneas exactas
-     */
     public function roles()
     {
         return $this->belongsToMany(
-            Roles::class, 
-            'user_has_roles', // Nombre de la tabla pivote
-            'user_id',        // Clave foránea de esta tabla (users)
-            'role_id'         // Clave foránea del modelo relacionado (roles)
+            Roles::class,
+            'user_has_roles',
+            'user_id',
+            'role_id'
         );
     }
 
-    /**
-     * Verificar si el usuario tiene un permiso específico consultando sus roles
-     */
     public function hasPermission(string $permissionName): bool
     {
         return $this->roles()->whereHas('permissions', function ($q) use ($permissionName) {
@@ -49,20 +44,23 @@ class User extends Authenticatable
         })->exists();
     }
 
-    /**
-     * Verificar si el usuario tiene un rol específico por su nombre
-     */
     public function hasRole(string $roleName): bool
     {
-        return $this->roles()->where('name', $roleName)->exists();
+        return $this->roles()
+            ->whereRaw('LOWER(name) = ?', [strtolower($roleName)])
+            ->exists();
     }
 
-    /**
-     * Helper alternativo para verificar si es administrador
-     */
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin') || $this->username === 'admin';
+        $roleCol = strtolower(trim((string) ($this->role ?? '')));
+
+        return $this->hasRole('administrador')
+            || $this->hasRole('admin')
+            || $roleCol === '1'
+            || $roleCol === 'admin'
+            || $roleCol === 'administrador'
+            || strtolower(trim((string) $this->username)) === 'admin';
     }
 
     public function isVendedor(): bool

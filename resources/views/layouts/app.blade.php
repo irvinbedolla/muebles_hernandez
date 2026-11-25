@@ -10,15 +10,47 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
-    <style>
+<style>
         :root {
             --sidebar-width: 250px;
-            --bg-navy: #031b33;
+            --bg-navy: #11322E;         /* Verde bosque del logo */
+            --brand-wood: #8E5B32;      /* Café madera del logo */
+            --brand-wood-dark: #744825;
+            --brand-cream: #F7F3E8;     /* Crema cálido del logo */
+            --bs-primary: #11322E;
+            --bs-primary-rgb: 17, 50, 46;
         }
         body {
-            background-color: #f4f6f9;
+            background-color: #F6F4EE;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             overflow-x: hidden;
+        }
+
+        /* Adaptación global de clases Bootstrap Primary a la paleta del logo */
+        .btn-primary {
+            background-color: var(--bg-navy) !important;
+            border-color: var(--bg-navy) !important;
+        }
+        .btn-primary:hover, .btn-primary:focus {
+            background-color: #0B221F !important;
+            border-color: #0B221F !important;
+        }
+        .btn-outline-primary {
+            color: var(--bg-navy) !important;
+            border-color: var(--bg-navy) !important;
+        }
+        .btn-outline-primary:hover {
+            background-color: var(--bg-navy) !important;
+            color: #fff !important;
+        }
+        .text-primary {
+            color: var(--bg-navy) !important;
+        }
+        .bg-primary {
+            background-color: var(--bg-navy) !important;
+        }
+        .text-accent-wood {
+            color: var(--brand-wood) !important;
         }
 
         /* Estilos del Sidebar */
@@ -35,15 +67,21 @@
         }
 
         #sidebar .nav-link {
-            color: rgba(255, 255, 255, 0.75);
+            color: rgba(247, 243, 232, 0.8);
             padding: 12px 20px;
             font-weight: 500;
             border-radius: 8px;
             margin: 2px 10px;
+            transition: all 0.2s ease;
         }
-        #sidebar .nav-link:hover, #sidebar .nav-link.active {
-            color: white;
-            background-color: rgba(255, 255, 255, 0.1);
+        #sidebar .nav-link:hover {
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+        #sidebar .nav-link.active {
+            color: #ffffff !important;
+            background-color: var(--brand-wood) !important;
+            font-weight: 600;
         }
 
         /* Contenido Principal con Margen Dinámico */
@@ -53,7 +91,7 @@
             transition: all 0.3s ease-in-out;
         }
 
-        /* ESTADO OCULTO EN PC (Expande el contenido al 100%) */
+        /* ESTADO OCULTO EN PC */
         body.sidebar-collapsed #sidebar {
             margin-left: calc(-1 * var(--sidebar-width)) !important;
         }
@@ -69,33 +107,33 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            background: rgba(0, 0, 0, 0.5);
+            background: rgba(17, 50, 46, 0.55);
             z-index: 1040;
             backdrop-filter: blur(2px);
         }
 
         .top-navbar {
-            background-color: white;
-            border-bottom: 1px solid #e3e8ee;
+            background-color: #ffffff;
+            border-bottom: 2px solid rgba(142, 91, 50, 0.25);
         }
         .user-dropdown-btn {
             cursor: pointer;
+            background-color: var(--brand-cream) !important;
+            color: var(--bg-navy) !important;
+            border: 1px solid rgba(142, 91, 50, 0.3);
             transition: background-color 0.2s;
         }
         .user-dropdown-btn:hover {
-            background-color: rgba(13, 110, 253, 0.2) !important;
+            background-color: rgba(142, 91, 50, 0.18) !important;
         }
 
-        /* COMPORTAMIENTO EXCLUSIVO EN MÓVILES (PANTALLAS ≤ 768px) */
         @media (max-width: 768px) {
             #sidebar {
-                left: calc(-1 * var(--sidebar-width)); /* Oculto automáticamente en móviles */
+                left: calc(-1 * var(--sidebar-width));
             }
             #content {
-                margin-left: 0 !important; /* Contenido ocupa todo el ancho */
+                margin-left: 0 !important;
             }
-
-            /* Mostrar Sidebar Flotante en Móvil cuando se activa */
             body.show-mobile-sidebar #sidebar {
                 left: 0 !important;
                 box-shadow: 5px 0 15px rgba(0, 0, 0, 0.4);
@@ -104,7 +142,6 @@
                 display: block !important;
             }
         }
-        /* Personalización de la barra de desplazamiento del Sidebar */
         #sidebar::-webkit-scrollbar {
             width: 6px;
         }
@@ -112,11 +149,11 @@
             background: var(--bg-navy);
         }
         #sidebar::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.2);
+            background: rgba(142, 91, 50, 0.6);
             border-radius: 10px;
         }
         #sidebar::-webkit-scrollbar-thumb:hover {
-            background: rgba(255, 255, 255, 0.4);
+            background: var(--brand-wood);
         }
     </style>
 </head>

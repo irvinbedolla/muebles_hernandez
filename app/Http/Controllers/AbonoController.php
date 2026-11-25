@@ -11,7 +11,7 @@ use Carbon\Carbon;
 class AbonoController extends Controller
 {
     /**
-     * Vista principal de Abonos (Optimizada en 1 sola consulta + Paginación)
+     * Vista principal de Abonos (Optimizada en 1 sola consulta + Paginación en servidor)
      */
     public function index(Request $request)
     {
@@ -59,7 +59,7 @@ class AbonoController extends Controller
                     $q->orWhere('v.cobrador_id', (string) $user->user_id_legacy);
                 }
             });
-        } elseif (!empty($filtroCobrador) && $filtroCobrador != '0') {
+        } elseif (!empty($filtroCobrador) && $filtroCobrador != '0' && $filtroCobrador != 'Todos') {
             $query->where('v.cobrador_id', (string) $filtroCobrador);
         }
 
@@ -68,28 +68,25 @@ class AbonoController extends Controller
             $query->where('v.dia_semana', $dia);
         }
 
-        // Búsqueda rápida en servidor (si existe input 'buscar' en la vista)
+        // Búsqueda rápida en servidor (cliente, folio, ID legacy o teléfono)
         if ($buscar !== '') {
             $query->where(function ($q) use ($buscar) {
                 $q->where('c.nombre', 'like', "%{$buscar}%")
+                  ->orWhere('c.telefono', 'like', "%{$buscar}%")
                   ->orWhere('v.folio', 'like', "%{$buscar}%")
                   ->orWhere('v.venta_id_legacy', 'like', "%{$buscar}%");
             });
         }
 
         // Paginación de 30 registros por página para carga instantánea en móvil/4G
-        $ventas = $query->orderBy('v.fecha_venta', 'asc')
-            ->paginate(30)
-            ->withQueryString();
+        $ventas = $query->orderBy('v.fecha_venta', 'asc')->get();
 
-        // Cachear cobradores 10 minutos para evitar consultarlo en cada recarga
-        $cobradores = cache()->remember('cobradores_activos_abonos', 600, function () {
-            return DB::table('users')
-                ->select('id', DB::raw("COALESCE(user_id_legacy, id) as user_id_legacy"), 'username')
-                ->where('is_active', 1)
-                ->orderBy('username')
-                ->get();
-        });
+        // Consultar cobradores activos como objetos stdClass
+        $cobradores = DB::table('users')
+            ->select('id', DB::raw("COALESCE(user_id_legacy, id) as user_id_legacy"), 'username')
+            ->where('is_active', 1)
+            ->orderBy('username')
+            ->get();
 
         return view('abonos.index', compact(
             'ventas',
@@ -97,7 +94,8 @@ class AbonoController extends Controller
             'tipoAbono',
             'dia',
             'filtroCobrador',
-            'tipoSeccion'
+            'tipoSeccion',
+            'buscar'
         ));
     }
 
@@ -109,7 +107,6 @@ class AbonoController extends Controller
         $user = auth()->user();
         $tipoSeccion = $user->isAdmin() ? 0 : 1;
 
-        // 1. Obtener la venta (evitando coerción numérica de UUID a 0 en MySQL)
         $venta = DB::table('ventas as v')
             ->select('v.*')
             ->where('v.id', $id)
@@ -127,7 +124,6 @@ class AbonoController extends Controller
             return redirect()->route('abonos.index')->with('error', 'No se encontró la venta especificada.');
         }
 
-        // Obtener el cliente específico vinculado a la venta (sin colisión UUID vs INT = 0)
         $clienteDB = null;
         if (!empty($venta->cliente_id)) {
             $clienteDB = DB::table('clientes')
@@ -149,7 +145,6 @@ class AbonoController extends Controller
             'telefono' => $clienteDB->telefono ?? ''
         ];
 
-        // 2. Historial de abonos (sin JOIN a users para evitar duplicados por coerción de tipos)
         $historialRaw = DB::table('abonos as a')
             ->where(function ($q) use ($venta) {
                 $q->where('a.venta_id', (string) $venta->id);
@@ -166,7 +161,6 @@ class AbonoController extends Controller
             ->orderBy('a.created_at', 'asc')
             ->get();
 
-        // Mapear nombres de cobradores en memoria sin duplicar filas
         $usuariosAll = DB::table('users')->select('id', 'user_id_legacy', 'username')->get();
         $mapPorId       = $usuariosAll->keyBy(fn($u) => (string) $u->id);
         $mapPorLegacy   = $usuariosAll->filter(fn($u) => !empty($u->user_id_legacy))->keyBy(fn($u) => (string) $u->user_id_legacy);
@@ -193,13 +187,9 @@ class AbonoController extends Controller
         $ultimoAbono = $historialAbonos->last();
         $ultimoNPago = $historialAbonos->count() + 1;
 
-        // 3. Descuento asignado a la Venta
         $ventaDescuento = floatval($venta->descuento ?? 0);
-
-        // 4. Saldo restante real
         $aux4 = max(0, floatval($venta->saldo_restante));
 
-        // 5. Cobrador y Vendedor
         $cobradorAsignado = DB::table('users')
             ->where('id', $venta->cobrador_id ?? '')
             ->orWhere('username', $venta->cobrador_id ?? '')
@@ -212,13 +202,11 @@ class AbonoController extends Controller
             ->orWhere('user_id_legacy', $venta->vendedor_id ?? '')
             ->value('username') ?? 'Sin Asignar';
 
-        // Lista de usuarios activos para el modal
         $cobradoresDisponibles = DB::table('users')
             ->select('id', 'user_id_legacy', 'username')
             ->where('is_active', 1)
             ->get();
 
-        // 6. Artículos de la venta sin duplicados (distinct)
         $detallesArticulos = DB::table('venta_detalles as vd')
             ->select('vd.id', 'vd.nombre_articulo', 'vd.numero_serie', 'vd.precio_unitario', 'vd.cantidad', 'a.modelo')
             ->leftJoin('articulos as a', 'vd.articulo_id', '=', 'a.id')
@@ -226,7 +214,6 @@ class AbonoController extends Controller
             ->distinct()
             ->get();
 
-        // 7. Cálculo del Mes de Amortización limitado al rango de la escala (máx. 8 meses)
         $fechaVenta = Carbon::parse($venta->fecha_venta ?? $venta->created_at);
         $mesesCalculados = (int) $fechaVenta->diffInMonths(now()) + 1;
         $mesesAmortizacion = min(8, max(1, $mesesCalculados));
@@ -234,7 +221,6 @@ class AbonoController extends Controller
         $diaCobro = $venta->dia_cobro ?? $venta->dia_semana ?? null;
         $proximoPago = $venta->fecha_proximo_pago ?? $venta->fecha_primer_pago ?? $venta->fecha_siguiente_pago ?? null;
 
-        // 8. Lógica de Comprobante / Ticket de WhatsApp
         $fechaHoyStr   = now()->format('Y-m-d');
         $fechaUltimoAb = $ultimoAbono ? Carbon::parse($ultimoAbono->a_fecha)->format('Y-m-d') : null;
         $abonoHoy      = ($fechaUltimoAb === $fechaHoyStr);
@@ -321,13 +307,12 @@ class AbonoController extends Controller
             $fechaAbonoInput = $request->input('fecha');
             $fechaAbono      = !empty($fechaAbonoInput) ? $fechaAbonoInput : date('Y-m-d');
             $formaPago       = $request->input('fpago', 'Efectivo');
-            $tipoAccion      = $request->input('tipo', 1); // 1: Normal, 2: Liquidar
+            $tipoAccion      = $request->input('tipo', 1);
             $tipoReagendar   = $request->input('tipo_reagendar', 'auto');
             $nPagoInput      = $request->input('npago', 1);
 
             DB::beginTransaction();
 
-            // 1. Búsqueda con BLOQUEO DE FILA (lockForUpdate) para evitar condiciones de carrera
             $ventaQuery = DB::table('ventas')->where('id', $ventaId);
             if (ctype_digit((string) $ventaId) && (int) $ventaId > 0) {
                 $ventaQuery->orWhere('venta_id_legacy', (int) $ventaId)
@@ -347,7 +332,6 @@ class AbonoController extends Controller
             $saldoRestante = floatval($venta->saldo_restante ?? $venta->venta_restante ?? 0);
             $montoRealCobrar = ($tipoAccion == '2') ? $saldoRestante : $montoAbono;
 
-            // 2. CANDADO ANTI-DOBLE CLIC: Verificar si ya se registró este mismo abono hace menos de 15 segundos
             $abonoReciente = DB::table('abonos')
                 ->where('venta_id', $venta->id)
                 ->where('a_cobrador', auth()->id())
@@ -368,7 +352,6 @@ class AbonoController extends Controller
                 return redirect()->route('abonos.show', $venta->id)->with('success', $msg);
             }
 
-            // 3. Validación de saldo y cuenta ya liquidada
             if ($saldoRestante <= 0 || $venta->status === 'Pagado') {
                 DB::rollBack();
                 $msg = 'Esta cuenta ya se encuentra liquidada.';
@@ -392,12 +375,10 @@ class AbonoController extends Controller
             $usuarioActual = auth()->id();
             $aVentaRef = $venta->venta_id_legacy ?? $venta->folio ?? $venta->id;
 
-            // Calcular el correlativo real en servidor para evitar números de pago repetidos
             $correlativoReal = DB::table('abonos')
                 ->where('venta_id', $venta->id)
                 ->count() + 1;
 
-            // 4. Insertar el Registro de Abono
             $abonoData = [
                 'id'            => (string) Str::uuid(),
                 'a_venta'       => $aVentaRef,
@@ -420,7 +401,6 @@ class AbonoController extends Controller
 
             DB::table('abonos')->insert($abonoData);
 
-            // 5. Actualización de la Venta (protegida con Schema::hasColumn)
             if ($tipoAccion == '2') {
                 $dataUpdate = [
                     'status'     => 'Pagado',
@@ -505,9 +485,6 @@ class AbonoController extends Controller
         }
     }
 
-    /**
-     * Reasignar Cobrador
-     */
     public function cambiarCobrador(Request $request)
     {
         try {
@@ -532,7 +509,7 @@ class AbonoController extends Controller
 
         $resultados = DB::table('ventas as v')
             ->select(
-                'v.id as venta_uuid',             // UUID primario obligatorio para la URL
+                'v.id as venta_uuid',
                 'v.folio',
                 'v.venta_id_legacy',
                 'v.saldo_restante',
@@ -550,8 +527,8 @@ class AbonoController extends Controller
             ->whereNotIn('v.status', ['Eliminar', 'Devolucion'])
             ->where(function($q) use ($term) {
                 $q->where('c.nombre', 'LIKE', "%{$term}%")
-                ->orWhere('v.folio', 'LIKE', "%{$term}%")
-                ->orWhere('v.venta_id_legacy', 'LIKE', "%{$term}%");
+                  ->orWhere('v.folio', 'LIKE', "%{$term}%")
+                  ->orWhere('v.venta_id_legacy', 'LIKE', "%{$term}%");
             })
             ->limit(10)
             ->get();
@@ -559,9 +536,6 @@ class AbonoController extends Controller
         return response()->json($resultados);
     }
 
-    /**
-     * Guarda las coordenadas GPS capturadas en campo.
-     */
     public function fijarGps(Request $request)
     {
         $request->validate([
@@ -575,14 +549,11 @@ class AbonoController extends Controller
         DB::table('clientes')
             ->where('id', $request->cliente_id)
             ->orWhere('cliente_id', $request->cliente_id)
-            ->update(['cliente_ubicacion' => $coords, 'updated_at' => now()]);
+            ->update(['ubicacion' => $coords, 'updated_at' => now()]);
 
         return response()->json(['success' => true, 'message' => 'Ubicación GPS fijada correctamente.', 'ubicacion' => $coords]);
     }
 
-    /**
-     * Actualiza el teléfono del cliente buscando tanto por UUID como por ID Legacy.
-     */
     public function actualizarTelefono(Request $request)
     {
         $request->validate([
@@ -593,7 +564,6 @@ class AbonoController extends Controller
         $clienteId = $request->input('cliente_id');
         $telefono  = trim($request->input('telefono'));
 
-        // Intentar actualizar por ID de UUID o por el cliente_id legacy
         $affected = DB::table('clientes')
             ->where('id', $clienteId)
             ->orWhere('cliente_id', $clienteId)
@@ -602,9 +572,7 @@ class AbonoController extends Controller
                 'updated_at' => now()
             ]);
 
-        // Si por alguna razón la venta tiene cliente_id desvinculado direct en ventas
         if ($affected === 0) {
-            // Buscar la venta para obtener el cliente asignado real
             $venta = DB::table('ventas')->where('id', $clienteId)->orWhere('venta_id_legacy', $clienteId)->first();
             if ($venta && !empty($venta->cliente_id)) {
                 DB::table('clientes')
@@ -618,15 +586,12 @@ class AbonoController extends Controller
         }
 
         return response()->json([
-            'success'  => true, 
+            'success'  => true,
             'message'  => '¡Teléfono actualizado correctamente!',
             'telefono' => $telefono
         ]);
     }
 
-    /**
-     * Guarda y almacena la evidencia fotográfica de la venta de forma accesible.
-     */
     public function subirEvidencia(Request $request)
     {
         $request->validate([
@@ -636,18 +601,13 @@ class AbonoController extends Controller
 
         if ($request->hasFile('evidencia')) {
             $file = $request->file('evidencia');
-            
-            // Asignar un nombre único con extensión correcta
             $filename = 'evidencia_' . time() . '_' . Str::random(5) . '.' . $file->getClientOriginalExtension();
-            
-            // Guardar físicamente en storage/app/public/evidencias
             $path = $file->storeAs('evidencias', $filename, 'public');
 
-            // Guardar la referencia en la base de datos
             DB::table('venta_evidencias')->insert([
                 'id'          => (string) Str::uuid(),
                 'venta_id'    => $request->input('venta_id'),
-                'ruta_imagen' => $path, // Se guarda como: evidencias/evidencia_123456.jpg
+                'ruta_imagen' => $path,
                 'created_at'  => now(),
                 'updated_at'  => now(),
             ]);
@@ -658,9 +618,6 @@ class AbonoController extends Controller
         return back()->with('error', 'No se pudo subir la imagen.');
     }
 
-    /**
-     * 1. Guardar Notas / Comentarios de la venta (Imagen 2)
-     */
     public function guardarNotas(Request $request)
     {
         $request->validate([
@@ -679,12 +636,8 @@ class AbonoController extends Controller
         return back()->with('success', 'Notas actualizadas correctamente.');
     }
 
-    /**
-     * Reagenda la próxima fecha de cobro sin alterar el historial financiero de abonos.
-     */
     public function reagendarVisita(Request $request)
     {
-        // Aceptar 'nueva_fecha' (o 'proximo_pago' como respaldo)
         $fechaInput = $request->input('nueva_fecha') ?? $request->input('proximo_pago');
         $request->merge(['nueva_fecha' => $fechaInput]);
 
@@ -703,29 +656,14 @@ class AbonoController extends Controller
             'updated_at' => now(),
         ];
 
-        if (Schema::hasColumn('ventas', 'fecha_proximo_pago')) {
-            $updateData['fecha_proximo_pago'] = $nuevaFecha;
-        }
-        if (Schema::hasColumn('ventas', 'fecha_final_pago')) {
-            $updateData['fecha_final_pago'] = $nuevaFecha;
-        }
-        if (Schema::hasColumn('ventas', 'proximo_pago')) {
-            $updateData['proximo_pago'] = $nuevaFecha;
-        }
-        if (Schema::hasColumn('ventas', 'fecha_siguiente_pago')) {
-            $updateData['fecha_siguiente_pago'] = $nuevaFecha;
-        }
-        if (Schema::hasColumn('ventas', 'venta_pagof')) {
-            $updateData['venta_pagof'] = $nuevaFecha;
-        }
-        if (Schema::hasColumn('ventas', 'dia_semana')) {
-            $updateData['dia_semana'] = $nuevoDia;
-        }
-        if (Schema::hasColumn('ventas', 'dia_cobro')) {
-            $updateData['dia_cobro'] = $nuevoDia;
-        }
+        if (Schema::hasColumn('ventas', 'fecha_proximo_pago'))   $updateData['fecha_proximo_pago'] = $nuevaFecha;
+        if (Schema::hasColumn('ventas', 'fecha_final_pago'))     $updateData['fecha_final_pago'] = $nuevaFecha;
+        if (Schema::hasColumn('ventas', 'proximo_pago'))         $updateData['proximo_pago'] = $nuevaFecha;
+        if (Schema::hasColumn('ventas', 'fecha_siguiente_pago')) $updateData['fecha_siguiente_pago'] = $nuevaFecha;
+        if (Schema::hasColumn('ventas', 'venta_pagof'))          $updateData['venta_pagof'] = $nuevaFecha;
+        if (Schema::hasColumn('ventas', 'dia_semana'))           $updateData['dia_semana'] = $nuevoDia;
+        if (Schema::hasColumn('ventas', 'dia_cobro'))            $updateData['dia_cobro'] = $nuevoDia;
 
-        // Evita colisión UUID vs INT en venta_id_legacy
         $query = DB::table('ventas')->where('id', $ventaId);
         if (ctype_digit((string) $ventaId) && (int) $ventaId > 0) {
             $query->orWhere('venta_id_legacy', (int) $ventaId);
@@ -736,9 +674,6 @@ class AbonoController extends Controller
         return back()->with('success', 'Visita reagendada correctamente para el ' . Carbon::parse($nuevaFecha)->format('d/m/Y'));
     }
 
-    /**
-     * 3. Aplicar Bono / Descuento a la Venta (Imagen 6)
-     */
     public function aplicarDescuento(Request $request)
     {
         $request->validate([
@@ -756,8 +691,6 @@ class AbonoController extends Controller
         }
 
         $montoDescuento = floatval($request->descuento);
-        
-        // El descuento se acumula en la columna descuento y se resta del saldo_restante
         $nuevoDescuento = floatval($venta->descuento ?? 0) + $montoDescuento;
         $nuevoSaldo = max(0, floatval($venta->saldo_restante) - $montoDescuento);
         $nuevoStatus = ($nuevoSaldo <= 0) ? 'Pagado' : $venta->status;
@@ -769,15 +702,11 @@ class AbonoController extends Controller
                 'saldo_restante' => $nuevoSaldo,
                 'status'         => $nuevoStatus,
                 'updated_at'     => now()
-                // NOTA: NO se modifica la columna 'total' de la venta para conservar los $7,900.00 originales
             ]);
 
         return back()->with('success', 'Bono de descuento de $' . number_format($montoDescuento, 2) . ' aplicado correctamente.');
     }
 
-    /**
-     * Reasigna el cobrador de la venta.
-     */
     public function reasignarCobrador(Request $request)
     {
         $request->validate([
@@ -785,7 +714,6 @@ class AbonoController extends Controller
             'cobrador_user_id' => 'required'
         ]);
 
-        // Verificar que el ID entregado corresponda a un usuario existente
         $user = DB::table('users')->where('id', $request->cobrador_user_id)->first();
 
         if (!$user) {
@@ -796,7 +724,7 @@ class AbonoController extends Controller
             ->where('id', $request->venta_id)
             ->orWhere('venta_id_legacy', $request->venta_id)
             ->update([
-                'cobrador_id' => $user->id, // Debe pasarse el UUID para respetar la Foreign Key
+                'cobrador_id' => $user->id,
                 'updated_at'  => now()
             ]);
 

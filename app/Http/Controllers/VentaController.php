@@ -36,6 +36,7 @@ class VentaController extends Controller
         $clientes = DB::table('clientes')
         ->select('id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad')
         ->where('status', 'Activo')
+        ->whereNull('deleted_at')
         ->orderBy('nombre')
         ->limit(30)
         ->get();
@@ -1377,7 +1378,7 @@ public function cambiarEstatusStatus(Request $request, $id)
             $venta->tipo_venta        = $request->tipo_venta;
             $venta->fecha_venta       = $fechaVenta;
             $venta->forma_pago        = $request->forma_pago ?? 'Efectivo';
-            $venta->subtotal          = max(0, $nuevoTotal - $nuevoAnticipo);
+            $venta->subtotal          = $nuevoTotal;
             $venta->total             = $nuevoTotal;
             $venta->anticipo          = $nuevoAnticipo;
             $venta->saldo_restante    = $nuevoSaldo;
@@ -1417,6 +1418,7 @@ public function cambiarEstatusStatus(Request $request, $id)
         $clientes = DB::table('clientes')
             ->select('id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad')
             ->where('status', 'Activo')
+            ->whereNull('deleted_at')
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($sub) use ($q) {
                     $sub->where('nombre', 'like', "%{$q}%")
