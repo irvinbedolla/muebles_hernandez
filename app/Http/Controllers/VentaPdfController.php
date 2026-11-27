@@ -20,7 +20,8 @@ class VentaPdfController extends Controller
     }
 
     /**
-     * Documento 1: Ticket Resumen de la Venta (58mm ancho x alto dinámico)
+     * Documento 1: Ticket Resumen de la Venta estilo Nota Impresa Mueblería "Hernández"
+     * (58mm ancho x alto dinámico + tabla de precios de 1 a 12 meses)
      */
     public function ticket($id)
     {
@@ -46,18 +47,65 @@ class VentaPdfController extends Controller
             ->orWhere('user_id_legacy', $venta->vendedor_id)
             ->first();
 
-        // 3. Detalles de los artículos
+        // 3. Detalles de los artículos (incluyendo pcompra y pcontado para calcular plazos)
         $detalles = DB::table('venta_detalles as vd')
-            ->select('vd.*', 'a.nombre as nombre_catalogo', 'a.marca as marca_catalogo', 'a.modelo as modelo_catalogo')
+            ->select(
+                'vd.*',
+                'a.nombre as nombre_catalogo',
+                'a.marca as marca_catalogo',
+                'a.modelo as modelo_catalogo',
+                'a.pcompra as articulo_pcompra',
+                'a.pcontado as articulo_pcontado'
+            )
             ->leftJoin('articulos as a', 'vd.articulo_id', '=', 'a.id')
             ->where('vd.venta_id', $venta->id)
             ->get();
 
-        // Calcular altura dinámica del ticket (evita cortes de página en rollo térmico)
-        $altoDinamico = max(135, 95 + ($detalles->count() * 10));
-        $anchoTicket = 58; // 58mm estándar térmico
-        $margen = 3;
-        $anchoUtil = $anchoTicket - ($margen * 2); // 52mm útiles
+        // 4. Calcular precios totales por plazo (1 a 12 meses) de todos los artículos del ticket
+        $articuloIds = $detalles->pluck('articulo_id')->filter()->unique();
+        $preciosPorArticulo = DB::table('articulo_precios')
+            ->whereIn('articulo_id', $articuloIds)
+            ->get()
+            ->groupBy('articulo_id');
+
+        $utilidadesRespaldo = [
+            1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15,
+            7 => 10, 8 => 5,  9 => 0, 10 => 0, 11 => 0, 12 => 0,
+        ];
+
+        $planesMensuales = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $totalPlazo = 0;
+            foreach ($detalles as $det) {
+                $cant = max(1, intval($det->cantidad));
+                $descuentoUnit = floatval($det->descuento ?? 0);
+                $preciosArt = $preciosPorArticulo->get($det->articulo_id) ?? collect();
+                $precioMesObj = $preciosArt->firstWhere('meses', $m);
+
+                if ($precioMesObj) {
+                    $precioUnitPlazo = floatval($precioMesObj->precio_total);
+                } else {
+                    $pCompra = floatval($det->articulo_pcompra ?? $det->precio_unitario ?? 0);
+                    $pct = $utilidadesRespaldo[$m] ?? 0;
+                    $precioUnitPlazo = $pCompra + ($pCompra * ($pct / 100));
+                }
+
+                $netoUnit = max(0, $precioUnitPlazo - $descuentoUnit);
+                $totalPlazo += ($netoUnit * $cant);
+            }
+
+            $planesMensuales[$m] = [
+                'meses'   => $m,
+                'total'   => $totalPlazo,
+                'mensual' => $totalPlazo / $m,
+            ];
+        }
+
+        // Calcular altura dinámica del ticket para rollo térmico de 58mm (sin saltos de página)
+        $altoDinamico = max(210, 145 + ($detalles->count() * 11) + (12 * 3.8));
+        $anchoTicket  = 58;
+        $margen       = 3;
+        $anchoUtil    = $anchoTicket - ($margen * 2); // 52mm útiles
 
         $pdf = new \FPDF('P', 'mm', [$anchoTicket, $altoDinamico]);
         $pdf->SetMargins($margen, 4, $margen);
@@ -65,68 +113,128 @@ class VentaPdfController extends Controller
         $pdf->AddPage();
 
         $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetDrawColor(40, 40, 40);
+        $pdf->SetDrawColor(30, 30, 30);
+        $pdf->SetLineWidth(0.25);
 
-        // --- ENCABEZADO ---
-        $pdf->SetFont('Arial', 'B', 10);
-        $pdf->Cell($anchoUtil, 5, $this->txt('MUEBLES Hernandez'), 0, 1, 'C');
-
-        $pdf->SetFont('Arial', '', 6.5);
-        $pdf->Cell($anchoUtil, 3.2, $this->txt('Muebles y Artículos para el Hogar'), 0, 1, 'C');
-        $pdf->Cell($anchoUtil, 3.2, $this->txt('Calle Caltzontzin #50, Col. Linda Vista'), 0, 1, 'C');
-        $pdf->Cell($anchoUtil, 3.2, $this->txt('Huetamo, Mich. | Tel. (435) 556-32-81'), 0, 1, 'C');
-
-        $pdf->Ln(1.5);
-        $pdf->Line($margen, $pdf->GetY(), $anchoTicket - $margen, $pdf->GetY());
-        $pdf->Ln(1.5);
-
-        // --- DATOS DEL TICKET ---
-        $fechaFormato = Carbon::parse($venta->fecha_venta)->format('d/m/Y');
-        $horaFormato  = $venta->venta_hora ?? ($venta->created_at ? Carbon::parse($venta->created_at)->format('H:i') : date('H:i'));
-        $tipoVenta    = strtoupper($venta->tipo_venta ?? 'CREDITO');
+        // =========================================================================
+        // ENCABEZADO ESTILO NOTA IMPRESA: MUEBLERÍA "HERNÁNDEZ"
+        // =========================================================================
+        $logoPath = public_path('images/logo_Hernandez.png');
+        if (file_exists($logoPath)) {
+            $pdf->Image($logoPath, 21, 3.5, 16, 9);
+            $pdf->SetY(13.5);
+        }
 
         $pdf->SetFont('Arial', 'B', 7.5);
+        $pdf->Cell($anchoUtil, 3.5, $this->txt('MUEBLERÍA'), 0, 1, 'C');
+
+        $pdf->SetFont('Arial', 'B', 11.5);
+        $pdf->Cell($anchoUtil, 5, $this->txt('"HERNÁNDEZ"'), 0, 1, 'C');
+
+        $pdf->SetFont('Arial', '', 5.8);
+        $pdf->MultiCell(
+            $anchoUtil,
+            2.8,
+            $this->txt('Artículos para el hogar, refrigeradores, lavadoras, roperos, colchones, estufas, etc.'),
+            0,
+            'C'
+        );
+
+        $pdf->Ln(1);
+        // Franja / línea superior e inferior con la nueva dirección de referencia
+        $pdf->SetFillColor(240, 240, 240);
+        $pdf->SetFont('Arial', 'B', 6);
+        $pdf->MultiCell(
+            $anchoUtil,
+            3.1,
+            $this->txt('Carretera salida a Morelia Cutzeo, frente a la gasolinera (cerca del cuartel militar)'),
+            'TB',
+            'C',
+            true
+        );
+
+        $pdf->SetFont('Arial', 'B', 6.3);
+        $pdf->Cell($anchoUtil, 3.6, $this->txt('TEL: 435 103 31 52'), 0, 1, 'C');
+
+        $pdf->Ln(0.5);
+
+        // =========================================================================
+        // FECHA Y FOLIO (HUETAMO MICH, A __ DE ____ DEL 20__)
+        // =========================================================================
+        $fechaCarbon = Carbon::parse($venta->fecha_venta);
+        $mesesEs = [
+            1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+            5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+            9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
+        ];
+        $diaStr  = $fechaCarbon->format('d');
+        $mesStr  = $mesesEs[(int) $fechaCarbon->format('m')];
+        $anioStr = $fechaCarbon->format('y');
+
+        $pdf->SetFont('Arial', 'B', 6.2);
+        $pdf->Cell($anchoUtil, 3.6, $this->txt("HUETAMO MICH, A {$diaStr} DE " . strtoupper($mesStr) . " DEL 20{$anioStr}"), 0, 1, 'L');
+
+        $tipoVenta = strtoupper($venta->tipo_venta ?? 'CREDITO');
+        $pdf->SetFont('Arial', 'B', 7);
         $pdf->Cell($anchoUtil / 2, 4, $this->txt('FOLIO: #' . $venta->folio), 0, 0, 'L');
         $pdf->Cell($anchoUtil / 2, 4, $this->txt($tipoVenta), 0, 1, 'R');
 
-        $pdf->SetFont('Arial', '', 6.5);
-        $pdf->Cell($anchoUtil, 3.5, $this->txt("Fecha: {$fechaFormato}   Hora: {$horaFormato}"), 0, 1, 'L');
-        $pdf->Cell($anchoUtil, 3.5, $this->txt('Atendió: ' . ($vendedor->username ?? 'S/A')), 0, 1, 'L');
-        $pdf->Cell($anchoUtil, 3.5, $this->txt('Forma Pago: ' . ($venta->forma_pago ?? 'Efectivo')), 0, 1, 'L');
-
-        $pdf->Ln(1);
         $pdf->Line($margen, $pdf->GetY(), $anchoTicket - $margen, $pdf->GetY());
-        $pdf->Ln(1.5);
+        $pdf->Ln(1);
 
-        // --- DATOS DEL CLIENTE ---
-        $pdf->SetFont('Arial', 'B', 6.5);
-        $pdf->Cell($anchoUtil, 3.5, $this->txt('CLIENTE:'), 0, 1, 'L');
-        $pdf->SetFont('Arial', '', 6.5);
-        $pdf->MultiCell($anchoUtil, 3.3, $this->txt($cliente->nombre ?? 'Público General'), 0, 'L');
+        // =========================================================================
+        // DATOS DEL CLIENTE (NOMBRE, DIRECCIÓN, LUGAR, TEL)
+        // =========================================================================
+        $pdf->SetFont('Arial', 'B', 6);
+        $pdf->Cell(12, 3.5, $this->txt('NOMBRE:'), 0, 0, 'L');
+        $pdf->SetFont('Arial', '', 6);
+        $pdf->MultiCell($anchoUtil - 12, 3.5, $this->txt($cliente->nombre ?? 'Público General'), 0, 'L');
 
-        $direccionParts = array_filter([
+        $direccionCliente = trim(implode(', ', array_filter([
             $cliente->calle ?? '',
             !empty($cliente->colonia) ? 'Col. ' . $cliente->colonia : '',
-            $cliente->ciudad ?? '',
-        ]);
-        if (!empty($direccionParts)) {
-            $pdf->MultiCell($anchoUtil, 3.2, $this->txt(implode(', ', $direccionParts)), 0, 'L');
-        }
-        if (!empty($cliente->telefono)) {
-            $pdf->Cell($anchoUtil, 3.3, $this->txt('Tel: ' . $cliente->telefono), 0, 1, 'L');
+        ])));
+        if ($direccionCliente !== '') {
+            $pdf->SetFont('Arial', 'B', 6);
+            $pdf->Cell(14, 3.5, $this->txt('DIRECCIÓN:'), 0, 0, 'L');
+            $pdf->SetFont('Arial', '', 6);
+            $pdf->MultiCell($anchoUtil - 14, 3.5, $this->txt($direccionCliente), 0, 'L');
         }
 
-        $pdf->Ln(1.5);
+        if (!empty($cliente->referencias)) {
+            $pdf->SetFont('Arial', 'B', 5.8);
+            $pdf->Cell(10, 3.3, $this->txt('SEÑAS:'), 0, 0, 'L');
+            $pdf->SetFont('Arial', 'I', 5.8);
+            $pdf->MultiCell($anchoUtil - 10, 3.3, $this->txt($cliente->referencias), 0, 'L');
+        }
 
-        // --- TABLA DE ARTÍCULOS (Ancho total = 52mm: 27 + 6 + 9 + 10) ---
-        $pdf->SetFillColor(235, 235, 235);
+        $lugarCliente = $cliente->ciudad ?? 'Huetamo, Mich.';
         $pdf->SetFont('Arial', 'B', 6);
-        $pdf->Cell(27, 4.5, $this->txt('ARTÍCULO'), 'TB', 0, 'L', true);
-        $pdf->Cell(6, 4.5, $this->txt('CANT'), 'TB', 0, 'C', true);
-        $pdf->Cell(9, 4.5, $this->txt('P.U.'), 'TB', 0, 'R', true);
-        $pdf->Cell(10, 4.5, $this->txt('IMPORTE'), 'TB', 1, 'R', true);
-
+        $pdf->Cell(10, 3.5, $this->txt('LUGAR:'), 0, 0, 'L');
         $pdf->SetFont('Arial', '', 6);
+        $pdf->Cell(22, 3.5, $this->txt(mb_strimwidth($lugarCliente, 0, 16, '..')), 0, 0, 'L');
+
+        $pdf->SetFont('Arial', 'B', 6);
+        $pdf->Cell(6, 3.5, $this->txt('TEL:'), 0, 0, 'L');
+        $pdf->SetFont('Arial', '', 6);
+        $pdf->Cell(14, 3.5, $this->txt($cliente->telefono ?? 'S/N'), 0, 1, 'R');
+
+        $pdf->SetFont('Arial', '', 5.8);
+        $pdf->Cell($anchoUtil, 3.3, $this->txt('Atendió: ' . ($vendedor->username ?? 'S/A') . ' | Pago: ' . ($venta->forma_pago ?? 'Efectivo')), 0, 1, 'L');
+
+        $pdf->Ln(1);
+
+        // =========================================================================
+        // TABLA DE ARTÍCULOS (CANT. | DESCRIPCIÓN | PRECIO U. | IMPORTE) = 52mm
+        // =========================================================================
+        $pdf->SetFillColor(235, 235, 235);
+        $pdf->SetFont('Arial', 'B', 5.8);
+        $pdf->Cell(7, 4.5, $this->txt('CANT.'), 1, 0, 'C', true);
+        $pdf->Cell(25, 4.5, $this->txt('DESCRIPCIÓN'), 1, 0, 'C', true);
+        $pdf->Cell(9.5, 4.5, $this->txt('PRECIO U.'), 1, 0, 'C', true);
+        $pdf->Cell(10.5, 4.5, $this->txt('IMPORTE'), 1, 1, 'C', true);
+
+        $pdf->SetFont('Arial', '', 5.8);
         $subtotalCalc = 0;
 
         foreach ($detalles as $va) {
@@ -134,61 +242,85 @@ class VentaPdfController extends Controller
             $importe    = $precioNeto * intval($va->cantidad);
             $subtotalCalc += $importe;
 
-            $nombreArt = $va->nombre_articulo ?? $va->nombre_catalogo ?? 'Artículo';
-            $nombreCorto = mb_strimwidth($nombreArt, 0, 22, '..');
+            $nombreArt   = $va->nombre_articulo ?? $va->nombre_catalogo ?? 'Artículo';
+            $nombreCorto = mb_strimwidth($nombreArt, 0, 20, '..');
 
-            $pdf->Cell(27, 4, $this->txt($nombreCorto), 0, 0, 'L');
-            $pdf->Cell(6, 4, $va->cantidad, 0, 0, 'C');
-            $pdf->Cell(9, 4, '$' . number_format($precioNeto, 0), 0, 0, 'R');
-            $pdf->Cell(10, 4, '$' . number_format($importe, 2), 0, 1, 'R');
+            $pdf->Cell(7, 4.2, $va->cantidad, 'LRB', 0, 'C');
+            $pdf->Cell(25, 4.2, $this->txt(' ' . $nombreCorto), 'RB', 0, 'L');
+            $pdf->Cell(9.5, 4.2, '$' . number_format($precioNeto, 0), 'RB', 0, 'R');
+            $pdf->Cell(10.5, 4.2, '$' . number_format($importe, 2), 'RB', 1, 'R');
 
             if (!empty($va->numero_serie)) {
-                $pdf->SetFont('Arial', 'I', 5.5);
-                $pdf->Cell($anchoUtil, 3, $this->txt('  S/N: ' . $va->numero_serie), 0, 1, 'L');
-                $pdf->SetFont('Arial', '', 6);
+                $pdf->SetFont('Arial', 'I', 5.4);
+                $pdf->Cell($anchoUtil, 3.2, $this->txt('  S/N: ' . $va->numero_serie), 'LRB', 1, 'L');
+                $pdf->SetFont('Arial', '', 5.8);
             }
         }
 
-        $pdf->Ln(1);
-        $pdf->Line($margen, $pdf->GetY(), $anchoTicket - $margen, $pdf->GetY());
-        $pdf->Ln(1.5);
-
-        // --- TOTALES Y PLAN DE PAGOS ---
+        // =========================================================================
+        // TOTALES DE LA VENTA SELECCIONADA
+        // =========================================================================
         $totalVenta    = floatval($venta->total ?? $subtotalCalc);
         $anticipo      = floatval($venta->anticipo ?? 0);
         $saldoRestante = floatval($venta->saldo_restante ?? max(0, $totalVenta - $anticipo));
 
+        $pdf->Ln(1);
         $pdf->SetFont('Arial', 'B', 7.5);
-        $pdf->Cell(30, 4.5, $this->txt('TOTAL VENTA:'), 0, 0, 'R');
-        $pdf->Cell(22, 4.5, '$' . number_format($totalVenta, 2), 0, 1, 'R');
+        $pdf->Cell(31, 4.5, $this->txt('TOTAL $'), 0, 0, 'R');
+        $pdf->Cell(21, 4.5, '$' . number_format($totalVenta, 2), 1, 1, 'R');
 
         if ($anticipo > 0) {
-            $pdf->SetFont('Arial', '', 6.5);
-            $pdf->Cell(30, 3.8, $this->txt('Anticipo / Enganche:'), 0, 0, 'R');
-            $pdf->Cell(22, 3.8, '-$' . number_format($anticipo, 2), 0, 1, 'R');
+            $pdf->SetFont('Arial', '', 6.2);
+            $pdf->Cell(31, 3.8, $this->txt('Anticipo / Enganche:'), 0, 0, 'R');
+            $pdf->Cell(21, 3.8, '-$' . number_format($anticipo, 2), 0, 1, 'R');
 
-            $pdf->SetFont('Arial', 'B', 7);
-            $pdf->Cell(30, 4, $this->txt('SALDO RESTANTE:'), 0, 0, 'R');
-            $pdf->Cell(22, 4, '$' . number_format($saldoRestante, 2), 0, 1, 'R');
+            $pdf->SetFont('Arial', 'B', 6.8);
+            $pdf->Cell(31, 4, $this->txt('SALDO RESTANTE:'), 0, 0, 'R');
+            $pdf->Cell(21, 4, '$' . number_format($saldoRestante, 2), 0, 1, 'R');
         }
 
-        if (strtolower($venta->tipo_venta ?? '') === 'credito') {
-            $frecuencia = $venta->frecuencia_nombre ?? 'Semanal';
-            $numPagos   = intval($venta->num_pagos ?? 1);
-            $cuota      = floatval($venta->pago_cuota ?? ($numPagos > 0 ? $saldoRestante / $numPagos : $saldoRestante));
+        // =========================================================================
+        // TABLA DE PRECIOS POR PLAZO (DE 1 MES HASTA 12 MESES)
+        // =========================================================================
+        $pdf->Ln(2);
+        $pdf->SetFillColor(30, 30, 30);
+        $pdf->SetTextColor(255, 255, 255);
+        $pdf->SetFont('Arial', 'B', 6);
+        $pdf->Cell($anchoUtil, 4.2, $this->txt('PRECIOS POR PLAZO (1 A 12 MESES)'), 1, 1, 'C', true);
 
-            $pdf->Ln(1);
-            $pdf->SetFillColor(245, 245, 245);
-            $pdf->SetFont('Arial', 'B', 6.5);
-            //$pdf->Cell($anchoUtil, 4, $this->txt("PLAN: {$numPagos} Pagos ({$frecuencia})"), 0, 1, 'C', true);
-            //$pdf->Cell($anchoUtil, 4, $this->txt('Abono Estimado: $' . number_format($cuota, 2)), 0, 1, 'C', true);
+        $pdf->SetFillColor(235, 235, 235);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFont('Arial', 'B', 5.6);
+        // 16 + 18 + 18 = 52mm
+        $pdf->Cell(16, 3.8, $this->txt('PLAZO'), 1, 0, 'C', true);
+        $pdf->Cell(18, 3.8, $this->txt('PRECIO TOTAL'), 1, 0, 'R', true);
+        $pdf->Cell(18, 3.8, $this->txt('PAGO MENSUAL'), 1, 1, 'R', true);
+
+        $plazoElegido = intval($venta->num_pagos ?? 0);
+        $esCredito = strtolower($venta->tipo_venta ?? '') === 'credito';
+
+        foreach ($planesMensuales as $m => $plan) {
+            $resaltar = ($esCredito && $plazoElegido === $m);
+            if ($resaltar) {
+                $pdf->SetFillColor(242, 242, 242);
+                $pdf->SetFont('Arial', 'B', 5.8);
+            } else {
+                $pdf->SetFont('Arial', '', 5.7);
+            }
+
+            $etiquetaMes = ($m === 1) ? '1 Mes' : "{$m} Meses";
+            $pdf->Cell(16, 3.5, $this->txt($etiquetaMes), 'LRB', 0, 'L', $resaltar);
+            $pdf->Cell(18, 3.5, '$' . number_format($plan['total'], 2), 'RB', 0, 'R', $resaltar);
+            $pdf->Cell(18, 3.5, '$' . number_format($plan['mensual'], 2), 'RB', 1, 'R', $resaltar);
         }
 
-        // --- PIE DE TICKET ---
-        $pdf->Ln(3);
-        $pdf->SetFont('Arial', 'B', 6.5);
+        // =========================================================================
+        // PIE DE TICKET
+        // =========================================================================
+        $pdf->Ln(2.5);
+        $pdf->SetFont('Arial', 'B', 6.3);
         $pdf->Cell($anchoUtil, 3.5, $this->txt('¡GRACIAS POR SU PREFERENCIA!'), 0, 1, 'C');
-        $pdf->SetFont('Arial', '', 5.5);
+        $pdf->SetFont('Arial', '', 5.4);
         $pdf->Cell($anchoUtil, 3, $this->txt('Conserve este comprobante para cualquier aclaración.'), 0, 1, 'C');
 
         return response($pdf->Output('S'), 200)->header('Content-Type', 'application/pdf');
@@ -199,7 +331,6 @@ class VentaPdfController extends Controller
      */
     public function boleta($ventaId, $detalleId)
     {
-        // 1. Consultar la Venta
         $venta = DB::table('ventas')
             ->where(function ($q) use ($ventaId) {
                 $q->where('id', $ventaId)
@@ -214,14 +345,12 @@ class VentaPdfController extends Controller
             abort(404, "No se encontró la venta especificada: {$ventaId}");
         }
 
-        // 2. Cargar Cliente y Vendedor
         $cliente = DB::table('clientes')->where('id', $venta->cliente_id)->first();
         $vendedor = DB::table('users')
             ->where('id', $venta->vendedor_id)
             ->orWhere('user_id_legacy', $venta->vendedor_id)
             ->first();
 
-        // 3. Consultar el Detalle de Venta específico con su Artículo
         $va = DB::table('venta_detalles as vd')
             ->select('vd.*', 'a.nombre as articulo_nombre', 'a.marca as articulo_marca', 'a.modelo as articulo_modelo')
             ->leftJoin('articulos as a', 'vd.articulo_id', '=', 'a.id')
@@ -238,7 +367,6 @@ class VentaPdfController extends Controller
             abort(404, "No se encontró el detalle de la venta especificado.");
         }
 
-        // 4. Datos calculados para la boleta
         $fechaCarbon = Carbon::parse($venta->fecha_venta);
         $mesesEs = [
             1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
@@ -247,7 +375,7 @@ class VentaPdfController extends Controller
         ];
         $diaStr  = $fechaCarbon->format('d');
         $mesStr  = $mesesEs[(int) $fechaCarbon->format('m')];
-        $anioStr = $fechaCarbon->format('y'); // Ej. "26" para "de 2 26"
+        $anioStr = $fechaCarbon->format('y');
 
         $fechaLimiteStr = !empty($venta->fecha_final_pago)
             ? Carbon::parse($venta->fecha_final_pago)->format('d/m/Y')
@@ -259,32 +387,25 @@ class VentaPdfController extends Controller
         $frecuencia = $venta->frecuencia_nombre ?? 'Semanal';
         $numPagos   = max(1, intval($venta->num_pagos ?? 1));
 
-        // Proporción del abono correspondiente a este artículo (si la venta tiene varios)
         $totalVenta    = floatval($venta->total) > 0 ? floatval($venta->total) : $importeArticulo;
         $proporcion    = $totalVenta > 0 ? ($importeArticulo / $totalVenta) : 1;
         $anticipoArt   = floatval($venta->anticipo ?? 0) * $proporcion;
         $saldoArt      = max(0, $importeArticulo - $anticipoArt);
         $abonoArticulo = $numPagos > 0 ? ($saldoArt / $numPagos) : $saldoArt;
 
-        // 5. Crear PDF exacto: Ancho 105mm (10.5cm) x Alto 170mm (17cm)
         $pdf = new \FPDF('P', 'mm', [105, 170]);
         $pdf->SetMargins(6, 5, 6);
         $pdf->SetAutoPageBreak(false);
         $pdf->AddPage();
 
-        $anchoPage = 105;
         $mIzq      = 6;
-        $mDer      = 99;
-        $anchoUtil = 93; // 105 - 12
+        $anchoUtil = 93;
 
-        // =========================================================================
-        // BLOQUE 1: ENCABEZADO (Logo + Título Mueblería + Dirección + Cuenta Núm.)
-        // =========================================================================
+        // BLOQUE 1: ENCABEZADO
         $logoPath = public_path('images/logo_Hernandez.png');
         if (file_exists($logoPath)) {
             $pdf->Image($logoPath, 7, 6, 30, 17);
         } else {
-            // Silueta decorativa limpia si aún no subes el PNG del logo
             $pdf->SetDrawColor(110, 110, 110);
             $pdf->Rect(7, 6, 29, 16);
             $pdf->SetFont('Arial', 'B', 7);
@@ -294,7 +415,6 @@ class VentaPdfController extends Controller
             $pdf->Cell(29, 3.5, $this->txt('Hernandez'), 0, 0, 'C');
         }
 
-        // Título derecha
         $pdf->SetTextColor(25, 25, 25);
         $pdf->SetFont('Arial', '', 9.5);
         $pdf->SetXY(39, 6);
@@ -307,17 +427,14 @@ class VentaPdfController extends Controller
         $pdf->SetFont('Arial', 'B', 6.5);
         $pdf->Cell(60, 3.2, $this->txt('A SUS ÓRDENES EN:'), 0, 2, 'C');
 
-        // Dirección en dos columnas debajo del encabezado
-        $pdf->SetFont('Arial', '', 7.2);
+        $pdf->SetFont('Arial', '', 6.8);
         $pdf->SetXY($mIzq, 24.5);
-        $pdf->Cell(46, 3.5, $this->txt('Calle Caltzontzin # 50'), 0, 0, 'L');
-        $pdf->Cell(47, 3.5, $this->txt('Col. Linda Vista'), 0, 1, 'R');
+        $pdf->Cell($anchoUtil, 3.5, $this->txt('Carretera salida a Morelia Cutzeo, frente a la gasolinera'), 0, 1, 'C');
 
         $pdf->SetX($mIzq);
-        $pdf->Cell(46, 3.5, $this->txt('Tels. 01(435) 556-32-81'), 0, 0, 'L');
+        $pdf->Cell(46, 3.5, $this->txt('Tel. 435 103 31 52'), 0, 0, 'L');
         $pdf->Cell(47, 3.5, $this->txt('Huetamo, Mich.'), 0, 1, 'R');
 
-        // CUENTA NÚM.
         $pdf->SetXY(52, 32.5);
         $pdf->SetFont('Arial', 'B', 6.8);
         $pdf->Cell(22, 4, $this->txt('CUENTA NÚM.'), 0, 0, 'R');
@@ -326,7 +443,6 @@ class VentaPdfController extends Controller
         $pdf->Cell(25, 4, $this->txt($venta->folio), 'B', 1, 'C');
         $pdf->SetTextColor(25, 25, 25);
 
-        // Fecha: "a ___ de _________ de 2 ___"
         $pdf->SetXY(33, 38.5);
         $pdf->SetFont('Arial', '', 7.8);
         $pdf->Cell(3, 4, 'a', 0, 0, 'L');
@@ -341,9 +457,7 @@ class VentaPdfController extends Controller
         $pdf->SetFont('Times', 'B', 8.5);
         $pdf->Cell(16, 4, $anioStr, 'B', 1, 'C');
 
-        // =========================================================================
-        // BLOQUE 2: CAMPOS DE DATOS DEL CLIENTE Y GARANTÍA
-        // =========================================================================
+        // BLOQUE 2: DATOS DEL CLIENTE Y GARANTÍA
         $yActual = 44.5;
         $altoFila = 5.3;
 
@@ -371,10 +485,8 @@ class VentaPdfController extends Controller
             $yActual += $altoFila;
         }
 
-        // =========================================================================
-        // BLOQUE 3: TABLA DE MERCANCÍA (4 Renglones igual que el formato impreso)
-        // =========================================================================
-        $yTabla = $yActual + 2; // ~89mm
+        // BLOQUE 3: TABLA DE MERCANCÍA
+        $yTabla = $yActual + 2;
         $colCant = 11;
         $colMerc = 62;
         $colImp  = 20;
@@ -382,7 +494,6 @@ class VentaPdfController extends Controller
         $pdf->SetDrawColor(30, 30, 30);
         $pdf->SetLineWidth(0.25);
 
-        // Cabecera de tabla
         $pdf->SetXY($mIzq, $yTabla);
         $pdf->SetFont('Arial', 'B', 6.5);
         $pdf->Cell($colCant, 5, $this->txt('CANT.'), 1, 0, 'C');
@@ -426,13 +537,10 @@ class VentaPdfController extends Controller
             $pdf->SetFont('Times', '', 8.2);
         }
 
-        // =========================================================================
-        // BLOQUE 4: PAGARÉ LEGAL AL PIE DE LA BOLETA
-        // =========================================================================
-        $yPagare = $pdf->GetY() + 3; // ~118mm
+        // BLOQUE 4: PAGARÉ LEGAL
+        $yPagare = $pdf->GetY() + 3;
         $pdf->SetXY($mIzq, $yPagare);
 
-        // Sangría inicial + título DEBO Y PAGARÉ
         $pdf->SetFont('Arial', '', 7.3);
         $pdf->Cell(16, 3.8, '', 0, 0);
         $pdf->SetFont('Arial', 'B', 7.3);
@@ -442,7 +550,6 @@ class VentaPdfController extends Controller
         $pdf->SetFont('Arial', 'B', 7.3);
         $pdf->Cell(29, 3.8, $this->txt('"MUEBLERÍA'), 0, 1, 'R');
 
-        // Línea 2: Hernandez", la cantidad de $________
         $pdf->SetX($mIzq);
         $pdf->SetFont('Arial', 'B', 7.3);
         $pdf->Cell(18, 3.8, $this->txt('Hernandez",'), 0, 0, 'L');
@@ -451,25 +558,21 @@ class VentaPdfController extends Controller
         $pdf->SetFont('Times', 'B', 8.5);
         $pdf->Cell(54, 3.8, '$' . number_format($saldoArt, 2), 'B', 1, 'C');
 
-        // Línea 3 y 4
         $pdf->SetX($mIzq);
         $pdf->SetFont('Arial', '', 7.2);
         $pdf->Cell($anchoUtil, 3.7, $this->txt('valor de mercancías recibidas en buen estado y a mi entera'), 0, 1, 'J');
 
-        // Línea 5: satisfacción, dicho pago lo haré en abonos de $_____
         $pdf->SetX($mIzq);
         $pdf->Cell(54, 3.8, $this->txt('satisfacción, dicho pago lo haré en abonos de'), 0, 0, 'L');
         $pdf->SetFont('Times', 'B', 8.3);
         $pdf->Cell(39, 3.8, '$' . number_format($abonoArticulo, 2), 'B', 1, 'C');
 
-        // Línea 6: [Semanal / Quincenal / Mensual] a partir de esta fecha...
         $pdf->SetX($mIzq);
         $pdf->SetFont('Times', 'B', 8);
         $pdf->Cell(25, 3.8, $this->txt($frecuencia), 'B', 0, 'C');
         $pdf->SetFont('Arial', '', 7.2);
         $pdf->Cell(68, 3.8, $this->txt('a partir de esta fecha, queda entendi-'), 0, 1, 'R');
 
-        // Párrafo final de condiciones
         $pdf->SetX($mIzq);
         $pdf->SetFont('Arial', '', 7.1);
         $textoFinal = "do que por falta de pago de dos abonos me OBLIGO al inmediato pago de toda la cantidad o en su defecto devolver la mercancía SIN DERECHO A RECLAMAR LO ABONADO siempre que la casa lo crea conveniente.";

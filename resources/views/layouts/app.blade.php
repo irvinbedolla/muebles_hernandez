@@ -155,6 +155,12 @@
         #sidebar::-webkit-scrollbar-thumb:hover {
             background: var(--brand-wood);
         }
+        .bg-primary:not(.bg-opacity-10):not(.bg-opacity-25) {
+            background-color: var(--bg-navy) !important;
+        }
+        .bg-primary.bg-opacity-10 {
+            background-color: rgba(17, 50, 46, 0.12) !important;
+        }
     </style>
 </head>
 <body>

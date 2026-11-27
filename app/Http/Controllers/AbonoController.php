@@ -730,4 +730,27 @@ class AbonoController extends Controller
 
         return back()->with('success', '¡Cobrador reasignado a ' . ($user->username ?? $user->name) . ' correctamente!');
     }
+
+    public function eliminarEvidencia($id)
+    {
+        $evidencia = DB::table('venta_evidencias')->where('id', $id)->first();
+
+        if (!$evidencia) {
+            return back()->with('error', 'No se encontró la evidencia seleccionada.');
+        }
+
+        // Limpiar prefijos y eliminar archivo físico del servidor
+        $rutaLimpia = preg_replace('#^(public/|storage/)#', '', ltrim($evidencia->ruta_imagen, '/'));
+
+        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($rutaLimpia)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($rutaLimpia);
+        } elseif (file_exists(storage_path('app/public/' . $rutaLimpia))) {
+            @unlink(storage_path('app/public/' . $rutaLimpia));
+        }
+
+        // Eliminar registro en base de datos
+        DB::table('venta_evidencias')->where('id', $id)->delete();
+
+        return back()->with('success', 'Evidencia fotográfica eliminada correctamente.');
+    }
 }

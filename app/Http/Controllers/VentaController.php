@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\Schema;
 
 class VentaController extends Controller
 {
-
     /**
      * Muestra la pantalla del Punto de Venta (POS)
      */
@@ -24,7 +23,6 @@ class VentaController extends Controller
         $usuarioLogueado = auth()->user();
         $esAdmin = $usuarioLogueado->hasRole('admin') || $usuarioLogueado->role === 1;
 
-        // Si es Admin y seleccionó otro vendedor en la pantalla, consultar su inventario
         $vendedorIdEfectivo = ($esAdmin && $request->get('vendedor_id')) 
             ? $request->get('vendedor_id') 
             : $usuarioLogueado->id;
@@ -32,18 +30,23 @@ class VentaController extends Controller
         $ultimoFolio = Venta::max('folio') ?? 1000;
         $nuevoFolio = $ultimoFolio + 1;
 
-        //$clientes = Cliente::where('status', 'Activo')->orderBy('nombre')->get();
+        $hasReferencias = Schema::hasColumn('clientes', 'referencias');
+        $columnasCliente = ['id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad'];
+        if ($hasReferencias) {
+            $columnasCliente[] = 'referencias';
+        }
+
         $clientes = DB::table('clientes')
-        ->select('id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad')
-        ->where('status', 'Activo')
-        ->whereNull('deleted_at')
-        ->orderBy('nombre')
-        ->limit(30)
-        ->get();
+            ->select($columnasCliente)
+            ->where('status', 'Activo')
+            ->whereNull('deleted_at')
+            ->orderBy('nombre')
+            ->limit(30)
+            ->get();
+
         $cobradores = User::where('is_active', true)->orderBy('username')->get();
         $vendedores = User::where('is_active', true)->orderBy('username')->get();
 
-        // Cargar los artículos asignados al vendedor activo
         $articulosEnStock = Articulo::with(['precios', 'stocks' => function($q) use ($vendedorIdEfectivo) {
                 $q->where('user_id', $vendedorIdEfectivo);
             }])
@@ -51,13 +54,12 @@ class VentaController extends Controller
                 $q->where('user_id', $vendedorIdEfectivo)->where('cantidad', '>', 0);
             })
             ->get()
-            ->map(function($art) use ($vendedorIdEfectivo) {
+            ->map(function($art) {
                 $stockItem = $art->stocks->first();
                 $art->stock_vendedor = $stockItem ? $stockItem->cantidad : 0;
                 return $art;
             });
 
-        // Si es una petición AJAX para recargar inventario al cambiar de vendedor
         if ($request->ajax()) {
             return response()->json([
                 'articulos' => $articulosEnStock
@@ -72,16 +74,17 @@ class VentaController extends Controller
 
     /**
      * Guarda la venta en BD, descuenta inventario y genera movimientos en Kardex.
-    */
+     */
     public function store(Request $request)
     {
         $request->validate([
-            'cliente_id' => 'required|exists:clientes,id',
-            'vendedor_id' => 'required|exists:users,id',
-            'tipo_venta' => 'required|in:Contado,Credito',
-            'articulos' => 'required|array|min:1',
-            'articulos.*.id' => 'required|exists:articulos,id',
-            'articulos.*.cantidad' => 'required|integer|min:1',
+            'cliente_id'                  => 'required|exists:clientes,id',
+            'vendedor_id'                 => 'required|exists:users,id',
+            'tipo_venta'                  => 'required|in:Contado,Credito',
+            'referencias_domicilio'       => 'nullable|string|max:1000',
+            'articulos'                   => 'required|array|min:1',
+            'articulos.*.id'              => 'required|exists:articulos,id',
+            'articulos.*.cantidad'        => 'required|integer|min:1',
             'articulos.*.precio_unitario' => 'required|numeric',
         ]);
 
@@ -90,10 +93,7 @@ class VentaController extends Controller
 
             $fechaVenta = $request->fecha_venta ?? date('Y-m-d');
 
-            // =========================================================================
-            // CANDADO ANTI-DUPLICADOS: Validar Cliente + Fecha + Artículos y Cantidades
-            // =========================================================================
-            // Normalizar firma de artículos entrantes: "articulo_id:cantidad|articulo_id:cantidad"
+            // CANDADO ANTI-DUPLICADOS
             $firmaNueva = collect($request->articulos)
                 ->groupBy('id')
                 ->map(fn ($items, $artId) => $artId . ':' . $items->sum('cantidad'))
@@ -124,8 +124,18 @@ class VentaController extends Controller
                     ], 422);
                 }
             }
-            
-            // 1. Obtener de forma atómica y segura el siguiente folio consecutivo
+
+            // Actualizar referencias / pistas del domicilio en el cliente si aplica
+            if (Schema::hasColumn('clientes', 'referencias') && $request->has('referencias_domicilio')) {
+                $refTexto = trim((string) $request->referencias_domicilio);
+                DB::table('clientes')
+                    ->where('id', $request->cliente_id)
+                    ->update([
+                        'referencias' => $refTexto !== '' ? $refTexto : null,
+                        'updated_at'  => now(),
+                    ]);
+            }
+
             $ultimoFolio = DB::table('ventas')->lockForUpdate()->max('folio');
             $folio = ($ultimoFolio && $ultimoFolio >= 1000) ? ($ultimoFolio + 1) : 1001;
 
@@ -133,16 +143,13 @@ class VentaController extends Controller
             $montoTotal      = floatval($request->total ?? 0);
             $subtotal        = floatval($request->subtotal ?? $montoTotal);
             $saldoRestante   = max(0, $montoTotal - $montoAnticipo);
-            $fechaVenta      = $request->fecha_venta ?? date('Y-m-d');
             $fechaPrimerPago = $request->fecha_primer_pago ?? date('Y-m-d', strtotime('+7 days'));
 
-            // 2. Determinar el estatus real según la naturaleza de la transacción
             $estatusVenta = 'Pendiente';
             if ($request->tipo_venta === 'Contado' || $saldoRestante <= 0) {
                 $estatusVenta = 'Pagado';
             }
 
-            // 3. Crear el registro de la Venta con Folio Único
             $venta = new Venta();
             $venta->folio = $folio;
             $venta->cliente_id = $request->cliente_id;
@@ -160,17 +167,12 @@ class VentaController extends Controller
             $venta->frecuencia_dias = ($request->frecuencia_nombre === 'Quincenal') ? 15 : (($request->frecuencia_nombre === 'Mensual') ? 30 : 7);
             $venta->num_pagos = $request->num_pagos ?? 1;
             $venta->pago_cuota = $request->cuota_pago ?? 0;
-
-            // Fechas de cobranza
             $venta->fecha_primer_pago = $fechaPrimerPago;
             $venta->fecha_final_pago  = $fechaPrimerPago;
             $venta->dia_semana        = $request->dia_semana ?? null;
-            
-            // Asignación explícita del estatus
             $venta->status = $estatusVenta;
             $venta->save();
 
-            // 4. Registrar anticipo/abono inicial si existe
             if ($montoAnticipo > 0) {
                 $hoy = now()->format('Y-m-d H:i:s');
                 $usuarioCobrador = auth()->user()->username ?? auth()->user()->id;
@@ -195,9 +197,8 @@ class VentaController extends Controller
 
             $vendedorId = $request->vendedor_id;
 
-            // 5. Procesar los artículos de la venta
             foreach ($request->articulos as $item) {
-                $articuloBD = \App\Models\Articulo::find($item['id']);
+                $articuloBD = Articulo::find($item['id']);
                 $detalle = new VentaDetalle();
                 $detalle->venta_id = $venta->id;
                 $detalle->articulo_id = $item['id'];
@@ -209,7 +210,6 @@ class VentaController extends Controller
                 $detalle->nombre_articulo = $articuloBD ? $articuloBD->nombre : 'Sin Nombre';
                 $detalle->save();
 
-                // Descontar inventario
                 $stock = InventarioStock::where('user_id', $vendedorId)
                               ->where('articulo_id', $item['id'])
                               ->first();
@@ -232,11 +232,9 @@ class VentaController extends Controller
                     $stock->save();
                 }
 
-                // Kardex
                 $kardex = new Kardex();
                 $kardex->articulo_id = $item['id'];
                 $kardex->user_id = $vendedorId;
-                $kardex->tipo_movimiento = 'SALIDA_VENTA';
                 $kardex->cantidad = $item['cantidad'];
                 $kardex->stock_anterior = $stockAnterior;
                 $kardex->stock_nuevo = $nuevoStock;
@@ -248,9 +246,9 @@ class VentaController extends Controller
             DB::commit();
 
             return response()->json([
-                'status' => 'success',
-                'message' => '¡Venta registrada exitosamente!',
-                'folio' => $venta->folio,
+                'status'   => 'success',
+                'message'  => '¡Venta registrada exitosamente!',
+                'folio'    => $venta->folio,
                 'venta_id' => $venta->id,
                 'detalles' => VentaDetalle::where('venta_id', $venta->id)->pluck('id')
             ]);
@@ -258,12 +256,11 @@ class VentaController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
-                'status' => 'error',
+                'status'  => 'error',
                 'message' => 'Ocurrió un error al procesar la venta: ' . $e->getMessage()
             ], 500);
         }
     }
-
 
     /**
      * Muestra el listado / consulta general de ventas
@@ -276,78 +273,61 @@ class VentaController extends Controller
         $fechaFin    = $request->get('fecha_fin');
         $porPagina   = $request->get('per_page', 10);
 
-        // Iniciar consulta base
         $query = DB::table('ventas as v')
             ->select('v.*')
             ->orderBy('v.created_at', 'desc');
 
-        // 1. FILTRADO POR ESTATUS SEGÚN PESTAÑA SELECCIONADA
         switch ($filtro) {
             case 'Abierta':
             case 'V_ABIERTAS':
                 $query->where('v.status', 'Abierta');
                 break;
-
             case 'Pendiente':
             case 'V_PENDIENTES':
                 $query->where('v.status', 'Pendiente');
                 break;
-
             case 'Pagado':
             case 'V_PAGADAS':
                 $query->where('v.status', 'Pagado');
                 break;
-
             case 'V_CREDITO':
                 $query->where('v.tipo_venta', 'Credito');
                 break;
-
             case 'Eliminar':
             case 'V_ELIMINADAS':
                 $query->where('v.status', 'Eliminar');
                 break;
-
             case 'Validar':
                 $query->where('v.status', 'Validar');
                 break;
-
             case 'Devolucion':
                 $query->where('v.status', 'Devolucion');
                 break;
-
             case 'Recogido':
                 $query->where('v.status', 'Recogido');
                 break;
-
             case 'Fuga':
                 $query->where('v.status', 'Fuga');
                 break;
-
             case 'LISTA_NEGRA':
                 $query->whereIn('v.status', ['Fuga', 'Recogido', 'Devolucion', 'Problema', 'Descompuesto']);
                 break;
-
             case 'Problema':
                 $query->where('v.status', 'Problema');
                 break;
-
             case 'Descompuesto':
                 $query->where('v.status', 'Descompuesto');
                 break;
-
             case 'TODAS':
             default:
-                // No filtra por estatus
                 break;
         }
 
-        // 2. BÚSQUEDA POR TEXTO (FOLIO / CLIENTE) INDEPENDIENTE
         if (!empty($busqueda)) {
             $query->where(function($q) use ($busqueda) {
                 $q->where('v.folio', 'like', "%{$busqueda}%")
                   ->orWhere('v.id', $busqueda);
 
-                // Buscar coincidencias por nombre en la tabla clientes
                 $q->orWhereIn('v.cliente_id', function($subQuery) use ($busqueda) {
                     $subQuery->select('id')
                              ->from('clientes')
@@ -360,7 +340,6 @@ class VentaController extends Controller
             });
         }
 
-        // 3. BÚSQUEDA POR RANGO DE FECHAS SEGURA (Soporta Y-m-d y d/m/Y)
         if (!empty($fechaInicio)) {
             $fInicio = date('Y-m-d', strtotime(str_replace('/', '-', $fechaInicio)));
             $query->whereRaw("DATE(v.fecha_venta) >= ?", [$fInicio]);
@@ -370,10 +349,8 @@ class VentaController extends Controller
             $query->whereRaw("DATE(v.fecha_venta) <= ?", [$fFin]);
         }
 
-        // Obtener la paginación de la base de datos
         $ventasPaginadas = $query->paginate($porPagina)->appends($request->all());
 
-        // 4. ASOCIAR MODELOS DE ELOQUENT MANUALMENTE PARA CONSERVAR RELACIONES EN LA VISTA
         $ventaIds = collect($ventasPaginadas->items())->pluck('id');
         
         $ventasCollection = Venta::with(['vendedor', 'cobrador', 'detalles.articulo'])
@@ -381,7 +358,6 @@ class VentaController extends Controller
             ->get()
             ->keyBy('id');
 
-        // Mapear clientes de forma infalible (soporta UUID e ID Legacy)
         $clienteIds = $ventasCollection->pluck('cliente_id')->filter()->unique();
         $clientesMap = DB::table('clientes')
             ->whereIn('id', $clienteIds)
@@ -393,7 +369,6 @@ class VentaController extends Controller
                 return (string) $item->id;
             });
 
-        // Reconstruir colección paginada con objetos completos
         $itemsTransformados = collect($ventasPaginadas->items())->map(function($rawItem) use ($ventasCollection, $clientesMap) {
             $model = $ventasCollection->get($rawItem->id) ?? (object)$rawItem;
             
@@ -408,24 +383,16 @@ class VentaController extends Controller
             return $model;
         });
 
-        // Reemplazar los items en la paginador original
         $ventas = $ventasPaginadas->setCollection($itemsTransformados);
 
         return view('ventas.index', compact('ventas', 'filtro', 'busqueda'));
     }
 
-    /**
-     * Reabre una venta en el POS para continuar editándola
-     */
     public function continuarPOS($id)
     {
-        // Redirige al POS pasando el ID de la venta abierta
         return redirect()->route('ventas.pos', ['venta_id' => $id]);
     }
 
-    /**
-     * Cambia el estatus de una Venta Abierta a Pendiente
-     */
     public function pasarAPendiente($id)
     {
         $venta = Venta::findOrFail($id);
@@ -435,9 +402,6 @@ class VentaController extends Controller
         return redirect()->back()->with('success', "Venta Folio #{$venta->folio} pasada a Pendiente correctamente.");
     }
 
-    /**
-     * Descarta / Elimina una Venta Abierta
-     */
     public function descartar($id)
     {
         $venta = Venta::findOrFail($id);
@@ -447,9 +411,6 @@ class VentaController extends Controller
         return redirect()->back()->with('success', "Venta Folio #{$venta->folio} descartada.");
     }
 
-    /**
-     * Obtiene los artículos/detalles de una venta para el modal "Desglose Técnico"
-     */
     public function getDetallesAjax($id)
     {
         $venta = Venta::with(['detalles.articulo'])->findOrFail($id);
@@ -459,9 +420,6 @@ class VentaController extends Controller
         ]);
     }
 
-    /**
-     * Actualiza el número de serie de un detalle de venta específico
-     */
     public function updateNumeroSerie(Request $request, $id)
     {
         $request->validate([
@@ -479,9 +437,6 @@ class VentaController extends Controller
         ]);
     }
 
-    /**
-     * Obtiene el historial de abonos/pagos realizados a una venta
-     */
     public function getHistorialAjax($id)
     {
         try {
@@ -490,7 +445,7 @@ class VentaController extends Controller
             $ventaUuid = trim((string) $venta->id);
             $ventaFolio = trim((string) ($venta->folio ?? ''));
 
-            $abonosRaw = \DB::table('abonos')
+            $abonosRaw = DB::table('abonos')
                 ->where(function ($q) use ($ventaUuid, $ventaFolio) {
                     $q->where('venta_id', $ventaUuid)
                       ->orWhere('a_venta', $ventaUuid);
@@ -504,7 +459,7 @@ class VentaController extends Controller
                 ->get();
 
             $cobradorIds = $abonosRaw->pluck('a_cobrador')->filter()->unique();
-            $usuariosMap = \DB::table('users')
+            $usuariosMap = DB::table('users')
                 ->whereIn('id', $cobradorIds)
                 ->pluck('username', 'id');
 
@@ -531,10 +486,7 @@ class VentaController extends Controller
         }
     }
 
-    /**
-     * Procesa el cambio de estatus de una venta y gestiona inventario/kardex/condición
-     */
-public function cambiarEstatusStatus(Request $request, $id)
+    public function cambiarEstatusStatus(Request $request, $id)
     {
         $request->validate([
             'nuevo_estatus' => 'required|string',
@@ -543,13 +495,12 @@ public function cambiarEstatusStatus(Request $request, $id)
         $nuevoEstatus = $request->nuevo_estatus;
 
         try {
-            DB::transaction(function () use ($id, $nuevoEstatus, $request) {
+            DB::transaction(function () use ($id, $nuevoEstatus) {
                 $venta = Venta::with(['detalles.articulo', 'cliente'])->findOrFail($id);
                 $estatusAnterior = $venta->status;
                 $vendedorId = $venta->vendedor_id ?? $venta->user_id ?? auth()->id();
 
                 switch ($nuevoEstatus) {
-
                     case 'Pagado':
                         $venta->status = 'Pagado';
                         $venta->saldo_restante = 0;
@@ -561,8 +512,6 @@ public function cambiarEstatusStatus(Request $request, $id)
                         $condicionReingreso = ($nuevoEstatus === 'Devolucion') ? 'Devolución' : 'Recogido';
 
                         foreach ($venta->detalles as $detalle) {
-
-                            // 2. Reintegrar piezas al inventario_stock en la columna 'condicion'
                             $stockItem = InventarioStock::firstOrNew([
                                 'user_id'     => $vendedorId,
                                 'articulo_id' => $detalle->articulo_id,
@@ -573,16 +522,15 @@ public function cambiarEstatusStatus(Request $request, $id)
                             $stockItem->cantidad = $stockAnterior + $detalle->cantidad;
                             $stockItem->save();
 
-                            // 3. Registrar en Kardex
                             Kardex::create([
-                                'articulo_id'     => $detalle->articulo_id,
-                                'user_id'         => $vendedorId,
-                                'tipo_movimiento' => 'ENTRADA_DEVOLUCION',
-                                'cantidad'        => $detalle->cantidad,
-                                'stock_anterior'  => $stockAnterior,
-                                'stock_nuevo'     => $stockItem->cantidad,
-                                'referencia'      => "Devolución/Recogido de Venta #" . $venta->folio,
-                                'observaciones'   => "Mercancía reintegrada con condición '{$condicionReingreso}'",
+                                'articulo_id'      => $detalle->articulo_id,
+                                'user_id'          => $vendedorId,
+                                'tipo_movimiento'  => 'ENTRADA_DEVOLUCION',
+                                'cantidad'         => $detalle->cantidad,
+                                'stock_anterior'   => $stockAnterior,
+                                'stock_nuevo'      => $stockItem->cantidad,
+                                'referencia'       => "Devolución/Recogido de Venta #" . $venta->folio,
+                                'observaciones'    => "Mercancía reintegrada con condición '{$condicionReingreso}'",
                                 'fecha_movimiento' => now()
                             ]);
                         }
@@ -603,16 +551,15 @@ public function cambiarEstatusStatus(Request $request, $id)
                         }
 
                         foreach ($venta->detalles as $detalle) {
-
                             Kardex::create([
-                                'articulo_id'     => $detalle->articulo_id,
-                                'user_id'         => $vendedorId,
-                                'tipo_movimiento' => ($nuevoEstatus === 'Fuga') ? 'INCIDENCIA_FUGA' : 'INCIDENCIA_PROBLEMA',
-                                'cantidad'        => $detalle->cantidad,
-                                'stock_anterior'  => 0,
-                                'stock_nuevo'     => 0,
-                                'referencia'      => "Incidencia Venta Folio #" . $venta->folio,
-                                'observaciones'   => "Detalle de venta actualizado con estatus '{$nuevoEstatus}'",
+                                'articulo_id'      => $detalle->articulo_id,
+                                'user_id'          => $vendedorId,
+                                'tipo_movimiento'  => ($nuevoEstatus === 'Fuga') ? 'INCIDENCIA_FUGA' : 'INCIDENCIA_PROBLEMA',
+                                'cantidad'         => $detalle->cantidad,
+                                'stock_anterior'   => 0,
+                                'stock_nuevo'      => 0,
+                                'referencia'       => "Incidencia Venta Folio #" . $venta->folio,
+                                'observaciones'    => "Detalle de venta actualizado con estatus '{$nuevoEstatus}'",
                                 'fecha_movimiento' => now()
                             ]);
                         }
@@ -622,10 +569,8 @@ public function cambiarEstatusStatus(Request $request, $id)
                         $venta->status = 'Eliminar';
 
                         foreach ($venta->detalles as $detalle) {
-                            
-                            $condicionRetorno = 'Nuevo'; // Condición para devolver a inventario disponible
+                            $condicionRetorno = 'Nuevo';
 
-                            // 1. Buscar si ya existe la fila en inventario_stock para esta llave compuesta
                             $stockExistente = InventarioStock::where('user_id', $vendedorId)
                                 ->where('articulo_id', $detalle->articulo_id)
                                 ->where('condicion', $condicionRetorno)
@@ -634,8 +579,7 @@ public function cambiarEstatusStatus(Request $request, $id)
                             $stockAnterior = $stockExistente ? $stockExistente->cantidad : 0;
                             $nuevoStock = $stockAnterior + $detalle->cantidad;
 
-                            // 2. updateOrCreate garantiza INSERT si no existe o UPDATE sumando la cantidad si ya existe
-                            $stockItem = InventarioStock::updateOrCreate(
+                            InventarioStock::updateOrCreate(
                                 [
                                     'user_id'     => $vendedorId,
                                     'articulo_id' => $detalle->articulo_id,
@@ -646,29 +590,26 @@ public function cambiarEstatusStatus(Request $request, $id)
                                 ]
                             );
 
-                            // 3. Registrar el movimiento en Kardex para auditoría
                             Kardex::create([
-                                'articulo_id'     => $detalle->articulo_id,
-                                'user_id'         => $vendedorId,
-                                'tipo_movimiento' => 'CANCELACION_VENTA',
-                                'cantidad'        => $detalle->cantidad,
-                                'stock_anterior'  => $stockAnterior,
-                                'stock_nuevo'     => $nuevoStock,
-                                'referencia'      => "Cancelación Venta #" . $venta->folio,
-                                'observaciones'   => "Artículo reintegrado al inventario en condición '{$condicionRetorno}' por eliminación de la venta",
+                                'articulo_id'      => $detalle->articulo_id,
+                                'user_id'          => $vendedorId,
+                                'tipo_movimiento'  => 'CANCELACION_VENTA',
+                                'cantidad'         => $detalle->cantidad,
+                                'stock_anterior'   => $stockAnterior,
+                                'stock_nuevo'      => $nuevoStock,
+                                'referencia'       => "Cancelación Venta #" . $venta->folio,
+                                'observaciones'    => "Artículo reintegrado al inventario en condición '{$condicionRetorno}' por eliminación de la venta",
                                 'fecha_movimiento' => now()
                             ]);
                         }
                         break;
 
                     case 'Pendiente':
-                        // Si viene de 'Validar' o 'Abierta', únicamente cambiar el estatus a Pendiente sin tocar inventario ni detalles
                         if (in_array($estatusAnterior, ['Validar', 'Abierta'])) {
                             $venta->status = 'Pendiente';
                             break;
                         }
 
-                        // Calcular la suma real de abonos registrados para esta venta
                         $sumaAbonos = (float) DB::table('abonos')
                             ->where(function ($q) use ($venta) {
                                 $q->where('venta_id', (string) $venta->id)
@@ -677,7 +618,6 @@ public function cambiarEstatusStatus(Request $request, $id)
                             })
                             ->sum('a_pago');
 
-                        // Respaldo para ventas migradas que tengan anticipo sin registro en tabla abonos
                         if ($sumaAbonos == 0 && (float) ($venta->anticipo ?? 0) > 0) {
                             $sumaAbonos = (float) $venta->anticipo;
                         }
@@ -690,22 +630,13 @@ public function cambiarEstatusStatus(Request $request, $id)
                             );
                         }
 
-                        $nuevoRestante = round($totalVenta - $sumaAbonos, 2);
-                        /*
-                        if ($nuevoRestante <= 0) {
-                            throw new \Exception(
-                                "No se puede pasar a Pendiente porque la venta ya está liquidada (Total: $" . number_format($totalVenta, 2) . ", Abonos: $" . number_format($sumaAbonos, 2) . ")."
-                            );
-                        }
-                        */
-                        $venta->saldo_restante = $nuevoRestante;
+                        $venta->saldo_restante = round($totalVenta - $sumaAbonos, 2);
 
                         $estatusConStockDevuelto = ['Devolucion', 'Recogido', 'Eliminar', 'Descompuesto'];
 
                         if (in_array($estatusAnterior, $estatusConStockDevuelto)) {
                             $condicionBuscada = ($estatusAnterior === 'Devolucion') ? 'Devolución' : (($estatusAnterior === 'Recogido') ? 'Recogido' : 'Nuevo');
 
-                            // 1. Validación previa de existencia
                             foreach ($venta->detalles as $detalle) {
                                 $stockItem = InventarioStock::where('user_id', $vendedorId)
                                     ->where('articulo_id', $detalle->articulo_id)
@@ -720,7 +651,6 @@ public function cambiarEstatusStatus(Request $request, $id)
                                 }
                             }
 
-                            // 2. Descontar stock y asignar el numero_venta en inventario_stock
                             foreach ($venta->detalles as $detalle) {
                                 $stockItem = InventarioStock::where('user_id', $vendedorId)
                                     ->where('articulo_id', $detalle->articulo_id)
@@ -735,14 +665,14 @@ public function cambiarEstatusStatus(Request $request, $id)
                                 $stockItem->save();
 
                                 Kardex::create([
-                                    'articulo_id'     => $detalle->articulo_id,
-                                    'user_id'         => $vendedorId,
-                                    'tipo_movimiento' => 'SALIDA_REACTIVACION_VENTA',
-                                    'cantidad'        => $detalle->cantidad,
-                                    'stock_anterior'  => $stockAnterior,
-                                    'stock_nuevo'     => $nuevoStock,
-                                    'referencia'      => "Reactivación Venta #" . $venta->folio,
-                                    'observaciones'   => "Salida de inventario por reactivación a estatus Pendiente",
+                                    'articulo_id'      => $detalle->articulo_id,
+                                    'user_id'          => $vendedorId,
+                                    'tipo_movimiento'  => 'SALIDA_REACTIVACION_VENTA',
+                                    'cantidad'         => $detalle->cantidad,
+                                    'stock_anterior'   => $stockAnterior,
+                                    'stock_nuevo'      => $nuevoStock,
+                                    'referencia'       => "Reactivación Venta #" . $venta->folio,
+                                    'observaciones'    => "Salida de inventario por reactivación a estatus Pendiente",
                                     'fecha_movimiento' => now()
                                 ]);
                             }
@@ -783,21 +713,13 @@ public function cambiarEstatusStatus(Request $request, $id)
         }
     }
 
-    /**
-     * Realiza el cambio de artículo en una venta:
-     * - Retorna existencia del artículo anterior al inventario del vendedor.
-     * - Descuenta existencia del nuevo artículo del inventario del vendedor.
-     * - Actualiza el detalle de la venta (VentaDetalle).
-     * - Recalcula totales de la Venta (Venta).
-     * - Registra movimientos en Kardex para trazabilidad.
-    */
     public function cambiarArticuloVenta(Request $request, $ventaId)
     {
         $request->validate([
-            'detalle_id' => 'required|exists:venta_detalles,id',
+            'detalle_id'        => 'required|exists:venta_detalles,id',
             'nuevo_articulo_id' => 'required|exists:articulos,id',
-            'nuevo_precio' => 'required|numeric|min:0',
-            'motivo' => 'nullable|string|max:255'
+            'nuevo_precio'      => 'required|numeric|min:0',
+            'motivo'            => 'nullable|string|max:255'
         ]);
 
         try {
@@ -814,22 +736,18 @@ public function cambiarEstatusStatus(Request $request, $id)
             $nuevoArticuloId = $request->nuevo_articulo_id;
             $cantidad = $detalle->cantidad;
 
-            // Si es el mismo artículo solo se actualizó precio
             if ($articuloAnteriorId != $nuevoArticuloId) {
-                
-                // 1. Verificar que el vendedor tenga stock suficiente del NUEVO artículo
                 $stockNuevoItem = InventarioStock::where('user_id', $vendedorId)
                     ->where('articulo_id', $nuevoArticuloId)
                     ->first();
 
                 if (!$stockNuevoItem || $stockNuevoItem->cantidad < $cantidad) {
                     return response()->json([
-                        'status' => 'error',
+                        'status'  => 'error',
                         'message' => 'El vendedor asignado no tiene stock suficiente de este nuevo artículo.'
                     ], 422);
                 }
 
-                // 2. Regresar la cantidad del ARTÍCULO ANTERIOR al inventario del vendedor
                 $stockAnteriorItem = InventarioStock::where('user_id', $vendedorId)
                     ->where('articulo_id', $articuloAnteriorId)
                     ->first();
@@ -842,52 +760,47 @@ public function cambiarEstatusStatus(Request $request, $id)
                     $stockAnteriorItem->save();
                 } else {
                     InventarioStock::create([
-                        'user_id' => $vendedorId,
+                        'user_id'     => $vendedorId,
                         'articulo_id' => $articuloAnteriorId,
-                        'cantidad' => $cantidad
+                        'cantidad'    => $cantidad
                     ]);
                 }
 
-                // Registrar en Kardex la devolución/retorno del artículo anterior
                 Kardex::create([
-                    'articulo_id' => $articuloAnteriorId,
-                    'user_id' => $vendedorId,
-                    'tipo_movimiento' => 'RETORNO_CAMBIO_ARTICULO',
-                    'cantidad' => $cantidad,
-                    'stock_anterior' => $stockAntViejo,
-                    'stock_nuevo' => $stockAntNuevo,
-                    'referencia' => "Cambio de artículo en Venta Folio #" . $venta->folio,
-                    'observaciones' => "Entrada por devolución al sustituir artículo en venta. Motivo: " . ($request->motivo ?? 'Cambio directo'),
+                    'articulo_id'      => $articuloAnteriorId,
+                    'user_id'          => $vendedorId,
+                    'tipo_movimiento'  => 'RETORNO_CAMBIO_ARTICULO',
+                    'cantidad'         => $cantidad,
+                    'stock_anterior'   => $stockAntViejo,
+                    'stock_nuevo'      => $stockAntNuevo,
+                    'referencia'       => "Cambio de artículo en Venta Folio #" . $venta->folio,
+                    'observaciones'    => "Entrada por devolución al sustituir artículo en venta. Motivo: " . ($request->motivo ?? 'Cambio directo'),
                     'fecha_movimiento' => now()
                 ]);
 
-                // 3. Descontar la cantidad del NUEVO ARTÍCULO del inventario del vendedor
                 $stockNueViejo = $stockNuevoItem->cantidad;
                 $stockNueNuevo = max(0, $stockNueViejo - $cantidad);
 
                 $stockNuevoItem->cantidad = $stockNueNuevo;
                 $stockNuevoItem->save();
 
-                // Registrar en Kardex la salida del nuevo artículo
                 Kardex::create([
-                    'articulo_id' => $nuevoArticuloId,
-                    'user_id' => $vendedorId,
-                    'tipo_movimiento' => 'SALIDA_CAMBIO_ARTICULO',
-                    'cantidad' => $cantidad,
-                    'stock_anterior' => $stockNueViejo,
-                    'stock_nuevo' => $stockNueNuevo,
-                    'referencia' => "Cambio de artículo en Venta Folio #" . $venta->folio,
-                    'observaciones' => "Salida por entrega de nuevo artículo sustituto en venta. Motivo: " . ($request->motivo ?? 'Cambio directo'),
+                    'articulo_id'      => $nuevoArticuloId,
+                    'user_id'          => $vendedorId,
+                    'tipo_movimiento'  => 'SALIDA_CAMBIO_ARTICULO',
+                    'cantidad'         => $cantidad,
+                    'stock_anterior'   => $stockNueViejo,
+                    'stock_nuevo'      => $stockNueNuevo,
+                    'referencia'       => "Cambio de artículo en Venta Folio #" . $venta->folio,
+                    'observaciones'    => "Salida por entrega de nuevo artículo sustituto en venta. Motivo: " . ($request->motivo ?? 'Cambio directo'),
                     'fecha_movimiento' => now()
                 ]);
 
-                // Actualizar los datos del modelo de artículo en el detalle
                 $nuevoArticuloBD = Articulo::find($nuevoArticuloId);
                 $detalle->articulo_id = $nuevoArticuloId;
                 $detalle->nombre_articulo = $nuevoArticuloBD ? $nuevoArticuloBD->nombre : 'Sin Nombre';
             }
 
-            // 4. Actualizar precios y subtotales en VentaDetalle
             $nuevoPrecioUnitario = $request->nuevo_precio;
             $nuevoSubtotal = ($nuevoPrecioUnitario - ($detalle->descuento ?? 0)) * $cantidad;
 
@@ -895,11 +808,9 @@ public function cambiarEstatusStatus(Request $request, $id)
             $detalle->subtotal = $nuevoSubtotal;
             $detalle->save();
 
-            // 5. Recalcular Totales de la Venta Principal
             $subtotalVentaNuevo = VentaDetalle::where('venta_id', $ventaId)->sum('subtotal');
             $totalVentaNuevo = $subtotalVentaNuevo;
-            
-            // Recalcular saldo restante considerando abonos ya pagados
+
             $montoAbonado = $venta->total - $venta->saldo_restante;
             $nuevoSaldoRestante = max(0, $totalVentaNuevo - $montoAbonado);
 
@@ -911,40 +822,32 @@ public function cambiarEstatusStatus(Request $request, $id)
             DB::commit();
 
             return response()->json([
-                'status' => 'success',
-                'message' => '¡Artículo cambiado exitosamente y montos/stocks actualizados!',
-                'venta_id' => $venta->id,
+                'status'      => 'success',
+                'message'     => '¡Artículo cambiado exitosamente y montos/stocks actualizados!',
+                'venta_id'    => $venta->id,
                 'nuevo_total' => $venta->total,
                 'nuevo_saldo' => $venta->saldo_restante
             ]);
 
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
-                'status' => 'error',
+                'status'  => 'error',
                 'message' => 'Ocurrió un error al realizar el cambio de artículo: ' . $e->getMessage()
             ], 500);
         }
     }
 
-    /**
-     * Obtiene el inventario con stock disponible del vendedor asignado a la venta
-     * Desglosado por artículo y por condición (Nuevo, Devolución, Recogido)
-     */
     public function obtenerInventarioVendedorAjax($ventaId)
     {
         try {
             $venta = Venta::findOrFail($ventaId);
-            
-            // Determinar ID del vendedor de la venta
             $vendedorId = $venta->vendedor_id ?? $venta->user_id ?? auth()->id();
 
-            // Consultar existencias > 0 en inventario_stock
             $stocks = InventarioStock::where('user_id', $vendedorId)
                 ->where('cantidad', '>', 0)
                 ->get()
                 ->map(function($st) {
-                    // Buscar el artículo de forma directa por su UUID
                     $articulo = Articulo::find($st->articulo_id);
 
                     $nombreArticulo = $articulo ? $articulo->nombre : 'Artículo sin nombre';
@@ -952,17 +855,16 @@ public function cambiarEstatusStatus(Request $request, $id)
                     $precioArticulo = $articulo ? ($articulo->pcontado ?? $articulo->pcompra ?? 0) : 0;
 
                     return [
-                        'id'         => $st->articulo_id,
-                        'stock_id'   => $st->id,
-                        'nombre'     => $nombreArticulo . " (" . $st->condicion . ")",
-                        'codigo'     => $codigoArticulo,
-                        'precio'     => (float)$precioArticulo,
-                        'stock'      => (int)$st->cantidad,
-                        'condicion'  => $st->condicion
+                        'id'        => $st->articulo_id,
+                        'stock_id'  => $st->id,
+                        'nombre'    => $nombreArticulo . " (" . $st->condicion . ")",
+                        'codigo'    => $codigoArticulo,
+                        'precio'    => (float)$precioArticulo,
+                        'stock'     => (int)$st->cantidad,
+                        'condicion' => $st->condicion
                     ];
                 });
 
-            // RESPUESTA CORRECTA EN LARAVEL
             return response()->json([
                 'status'      => 'success',
                 'vendedor_id' => $vendedorId,
@@ -983,39 +885,48 @@ public function cambiarEstatusStatus(Request $request, $id)
     public function storeClienteAjax(Request $request)
     {
         $request->validate([
-            'nombre'   => 'required|string|max:255',
-            'telefono' => 'nullable|string|max:20',
-            'calle'    => 'nullable|string|max:255',
-            'colonia'  => 'nullable|string|max:255',
-            'ciudad'   => 'nullable|string|max:255',
+            'nombre'      => 'required|string|max:255',
+            'telefono'    => 'nullable|string|max:20',
+            'calle'       => 'nullable|string|max:255',
+            'referencias' => 'nullable|string|max:1000',
+            'colonia'     => 'nullable|string|max:255',
+            'ciudad'      => 'nullable|string|max:255',
         ]);
 
         try {
             $clienteId = (string) \Illuminate\Support\Str::uuid();
             $hoy = now()->format('Y-m-d H:i:s');
+            $refTexto = trim((string) $request->referencias);
 
-            DB::table('clientes')->insert([
+            $dataInsert = [
                 'id'         => $clienteId,
                 'nombre'     => trim($request->nombre),
-                'telefono'   => trim($request->telefono),
-                'calle'      => trim($request->calle),
-                'colonia'    => trim($request->colonia),
-                'ciudad'     => trim($request->ciudad),
+                'telefono'   => trim((string) $request->telefono),
+                'calle'      => trim((string) $request->calle),
+                'colonia'    => trim((string) $request->colonia),
+                'ciudad'     => trim((string) $request->ciudad),
                 'status'     => 'Activo',
                 'created_at' => $hoy,
                 'updated_at' => $hoy,
-            ]);
+            ];
+
+            if (Schema::hasColumn('clientes', 'referencias')) {
+                $dataInsert['referencias'] = $refTexto !== '' ? $refTexto : null;
+            }
+
+            DB::table('clientes')->insert($dataInsert);
 
             return response()->json([
                 'status'  => 'success',
                 'message' => '¡Cliente registrado y asignado correctamente!',
                 'cliente' => [
-                    'id'       => $clienteId,
-                    'nombre'   => trim($request->nombre),
-                    'telefono' => trim($request->telefono),
-                    'colonia'  => trim($request->colonia),
-                    'ciudad'   => trim($request->ciudad),
-                    'calle'    => trim($request->calle),
+                    'id'          => $clienteId,
+                    'nombre'      => trim($request->nombre),
+                    'telefono'    => trim((string) $request->telefono),
+                    'colonia'     => trim((string) $request->colonia),
+                    'ciudad'      => trim((string) $request->ciudad),
+                    'calle'       => trim((string) $request->calle),
+                    'referencias' => $refTexto,
                 ]
             ]);
 
@@ -1027,10 +938,6 @@ public function cambiarEstatusStatus(Request $request, $id)
         }
     }
 
-
-    /**
-     * Elimina un abono erróneo/duplicado (Solo Admin) y restaura el saldo de la venta.
-     */
     public function destroy(Request $request, $id)
     {
         if (!auth()->user()->isAdmin()) {
@@ -1058,12 +965,10 @@ public function cambiarEstatusStatus(Request $request, $id)
 
             $montoEliminado = floatval($abono->a_pago ?? 0);
 
-            // 1. Eliminar el registro del abono
             DB::table('abonos')->where('id', $abono->id)->delete();
 
             $nuevoSaldo = 0;
 
-            // 2. Restaurar el saldo en la venta y reordenar correlativos (a_npago)
             if ($venta) {
                 $saldoActual = floatval($venta->saldo_restante ?? $venta->venta_restante ?? 0);
                 $totalVenta  = floatval($venta->total ?? 0);
@@ -1092,7 +997,6 @@ public function cambiarEstatusStatus(Request $request, $id)
 
                 DB::table('ventas')->where('id', $venta->id)->update($dataUpdate);
 
-                // Recalcular el número de pago (a_npago) de los abonos restantes
                 $abonosRestantes = DB::table('abonos')
                     ->where('venta_id', $venta->id)
                     ->orderBy('a_fecha', 'asc')
@@ -1130,9 +1034,6 @@ public function cambiarEstatusStatus(Request $request, $id)
         }
     }
 
-/**
-     * Abre la misma vista del POS precargada para editar una venta Pendiente
-     */
     public function edit($id)
     {
         $usuarioLogueado = auth()->user();
@@ -1152,10 +1053,8 @@ public function cambiarEstatusStatus(Request $request, $id)
         $cobradores = User::where('is_active', true)->orderBy('username')->get();
         $vendedores = User::where('is_active', true)->orderBy('username')->get();
 
-        // Cantidades que esta venta ya tiene apartadas por artículo
         $cantidadesEnVenta = $ventaEditar->detalles->groupBy('articulo_id')->map->sum('cantidad');
 
-        // Cargar inventario del vendedor + lo que ya tiene apartado esta venta
         $articulosEnStock = Articulo::with(['precios', 'stocks' => function ($q) use ($vendedorIdEfectivo) {
                 $q->where('user_id', $vendedorIdEfectivo);
             }])
@@ -1175,7 +1074,6 @@ public function cambiarEstatusStatus(Request $request, $id)
             })
             ->values();
 
-        // Carrito inicial con los detalles actuales de la venta
         $carritoInicial = $ventaEditar->detalles->map(function ($det) use ($articulosEnStock) {
             $artStock = $articulosEnStock->firstWhere('id', $det->articulo_id);
             $artModel = $det->articulo;
@@ -1192,7 +1090,6 @@ public function cambiarEstatusStatus(Request $request, $id)
             ];
         })->values();
 
-        // Abonos posteriores ya cobrados (excluyendo el Anticipo inicial)
         $abonosPrevios = DB::table('abonos')
             ->where(function ($q) use ($ventaEditar) {
                 $q->where('venta_id', (string) $ventaEditar->id)
@@ -1209,15 +1106,13 @@ public function cambiarEstatusStatus(Request $request, $id)
         ));
     }
 
-    /**
-     * Guarda los cambios de una venta Pendiente desde el POS, ajusta inventario/Kardex y devuelve JSON
-     */
     public function update(Request $request, $id)
     {
         $request->validate([
             'cliente_id'                  => 'required|exists:clientes,id',
             'vendedor_id'                 => 'required|exists:users,id',
             'tipo_venta'                  => 'required|in:Contado,Credito',
+            'referencias_domicilio'       => 'nullable|string|max:1000',
             'articulos'                   => 'required|array|min:1',
             'articulos.*.id'              => 'required|exists:articulos,id',
             'articulos.*.cantidad'        => 'required|integer|min:1',
@@ -1233,10 +1128,19 @@ public function cambiarEstatusStatus(Request $request, $id)
                 throw new \Exception('Esta venta ya no se encuentra en estatus Pendiente.');
             }
 
+            if (Schema::hasColumn('clientes', 'referencias') && $request->has('referencias_domicilio')) {
+                $refTexto = trim((string) $request->referencias_domicilio);
+                DB::table('clientes')
+                    ->where('id', $request->cliente_id)
+                    ->update([
+                        'referencias' => $refTexto !== '' ? $refTexto : null,
+                        'updated_at'  => now(),
+                    ]);
+            }
+
             $vendedorAnteriorId = $venta->vendedor_id;
             $vendedorNuevoId    = $request->vendedor_id;
 
-            // 1. Devolver stock de los detalles anteriores al vendedor anterior
             foreach ($venta->detalles as $detAnterior) {
                 $stockAnt = InventarioStock::firstOrCreate(
                     [
@@ -1264,10 +1168,8 @@ public function cambiarEstatusStatus(Request $request, $id)
                 ]);
             }
 
-            // Eliminar detalles anteriores
             VentaDetalle::where('venta_id', $venta->id)->delete();
 
-            // 2. Insertar los nuevos detalles y descontar stock al vendedor asignado
             $nuevoTotal = 0;
 
             foreach ($request->articulos as $item) {
@@ -1289,7 +1191,6 @@ public function cambiarEstatusStatus(Request $request, $id)
                 $detalle->subtotal        = $subLinea;
                 $detalle->save();
 
-                // Verificar y descontar stock
                 $stockNuevo = InventarioStock::where('user_id', $vendedorNuevoId)
                     ->where('articulo_id', $articuloBD->id)
                     ->where('cantidad', '>=', $cant)
@@ -1319,7 +1220,6 @@ public function cambiarEstatusStatus(Request $request, $id)
                 ]);
             }
 
-            // 3. Recalcular totales y saldo considerando anticipo y abonos posteriores ya cobrados
             $nuevoAnticipo = floatval($request->anticipo ?? 0);
             $fechaVenta    = $request->fecha_venta ?? $venta->fecha_venta;
 
@@ -1371,7 +1271,6 @@ public function cambiarEstatusStatus(Request $request, $id)
 
             $nuevoSaldo = max(0, $nuevoTotal - $nuevoAnticipo - floatval($abonosPosteriores));
 
-            // 4. Actualizar cabecera de la Venta
             $venta->cliente_id        = $request->cliente_id;
             $venta->vendedor_id       = $vendedorNuevoId;
             $venta->cobrador_id       = $request->cobrador_id ?? null;
@@ -1414,17 +1313,26 @@ public function cambiarEstatusStatus(Request $request, $id)
     public function buscarClientesAjax(Request $request)
     {
         $q = trim((string) $request->input('q', ''));
+        $hasReferencias = Schema::hasColumn('clientes', 'referencias');
+
+        $columnas = ['id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad'];
+        if ($hasReferencias) {
+            $columnas[] = 'referencias';
+        }
 
         $clientes = DB::table('clientes')
-            ->select('id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad')
+            ->select($columnas)
             ->where('status', 'Activo')
             ->whereNull('deleted_at')
-            ->when($q !== '', function ($query) use ($q) {
-                $query->where(function ($sub) use ($q) {
+            ->when($q !== '', function ($query) use ($q, $hasReferencias) {
+                $query->where(function ($sub) use ($q, $hasReferencias) {
                     $sub->where('nombre', 'like', "%{$q}%")
                         ->orWhere('telefono', 'like', "%{$q}%")
                         ->orWhere('colonia', 'like', "%{$q}%")
                         ->orWhere('ciudad', 'like', "%{$q}%");
+                    if ($hasReferencias) {
+                        $sub->orWhere('referencias', 'like', "%{$q}%");
+                    }
                 });
             })
             ->orderBy('nombre')

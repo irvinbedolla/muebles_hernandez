@@ -33,17 +33,24 @@
         <div class="card-body p-4">
             <div class="row align-items-center g-3">
                 <div class="col-sm-8">
-                    <span class="badge bg-secondary bg-opacity-10 text-secondary fw-bold px-3 py-2 mb-2 rounded-pill">
+                    <span class="badge bg-light text-secondary border fw-bold px-3 py-2 mb-2 rounded-pill">
                         VENTA #{{ $venta->folio ?? $venta->venta_id_legacy ?? $venta->id }}
                     </span>
                     <h3 class="fw-bold text-dark mb-1">{{ $cliente->nombre ?? 'Sin Cliente' }}</h3>
                     <p class="text-muted small mb-0">
                         <i class="bi bi-geo-alt-fill text-danger me-1"></i>
-                        {{ ($cliente->colonia ? $cliente->colonia . ', ' : '') . ($cliente->ciudad ?? '') }}
+                        {{ implode(', ', array_filter([$cliente->calle ?? '', $cliente->colonia ?? '', $cliente->ciudad ?? ''])) }}
                     </p>
+                    @if(!empty($cliente->referencias))
+                        <div class="mt-2">
+                            <span class="badge text-dark border text-wrap text-start px-3 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
+                                <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i> Señas: {{ $cliente->referencias }}
+                            </span>
+                        </div>
+                    @endif
                 </div>
                 <div class="col-sm-4 text-sm-end">
-                    <span class="badge rounded-pill px-4 py-2 text-uppercase fs-6 {{ ($venta->status == 'Pagado' || $aux4 <= 0) ? 'bg-success bg-opacity-10 text-success border border-success' : 'bg-warning bg-opacity-10 text-warning border border-warning' }}">
+                    <span class="badge rounded-pill px-4 py-2 text-uppercase fs-6 {{ ($venta->status == 'Pagado' || $aux4 <= 0) ? 'bg-success bg-opacity-10 text-success border border-success' : 'bg-warning bg-opacity-10 text-dark border border-warning' }}">
                         ● {{ $venta->status }}
                     </span>
                 </div>
@@ -56,7 +63,7 @@
         <div class="col-md-6">
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3 d-flex align-items-center">
-                    <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-4 me-3">
+                    <div class="bg-light text-primary border p-3 rounded-4 me-3">
                         <i class="bi bi-calendar-event fs-3"></i>
                     </div>
                     <div>
@@ -102,11 +109,11 @@
         </div>
     @elseif($abonoHoy)
         <div class="alert alert-info border-0 shadow-sm rounded-4 p-4 text-center mb-4">
-            <h5 class="fw-bold text-info mb-1">
-                <i class="bi bi-send-check-fill me-2"></i>Abono capturado el día de hoy
+            <h5 class="fw-bold text-dark mb-1">
+                <i class="bi bi-send-check-fill text-primary me-2"></i>Abono capturado el día de hoy
             </h5>
             @if(!empty($cliente->telefono))
-                <a href="{{ $urlWhatsapp }}" id="btnWhatsappComprobante" target="_blank" class="btn btn-info text-white px-4 py-2 mt-2 shadow-sm rounded-3 fw-bold">
+                <a href="{{ $urlWhatsapp }}" id="btnWhatsappComprobante" target="_blank" class="btn btn-primary text-white px-4 py-2 mt-2 shadow-sm rounded-3 fw-bold">
                     <i class="bi bi-whatsapp me-2"></i> Enviar Comprobante de Abono
                 </a>
             @else
@@ -122,11 +129,11 @@
                 <i class="bi bi-geo-alt me-1"></i> Operaciones en Campo
             </span>
             <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-secondary" id="btnFijarGPS" onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
+                <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" id="btnFijarGPS" onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
                     <i class="bi bi-pin-map-fill text-danger me-1"></i> Fijar GPS
                 </button>
 
-                <button type="button" class="btn btn-primary bg-opacity-10 text-primary border-0 fw-bold rounded-3 px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalEvidencias">
+                <button type="button" class="btn btn-primary text-white fw-bold rounded-3 px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalEvidencias">
                     <i class="bi bi-camera-fill me-1"></i> Evidencias
                 </button>
             </div>
@@ -155,7 +162,6 @@
                     <h5 class="fw-bold text-primary mb-4"><i class="bi bi-wallet2 me-2"></i>Registrar Abono o Liquidación</h5>
                     
                     <div class="row g-3 mb-3">
-                        <!-- MONTO DEL ABONO -->
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-muted text-uppercase">Monto del Abono (Máx: ${{ number_format($aux4, 2) }})</label>
                             <div class="input-group">
@@ -163,22 +169,18 @@
                                 <input type="number" name="abono" id="abono" class="form-control form-control-lg fw-bold text-dark" required step="any" placeholder="0.00" data-restante="{{ $aux4 }}">
                             </div>
                         </div>
-
                     </div>
 
                     <div class="row g-3 mb-4">
-                        <!-- FECHA DEL ABONO (NUEVO CAMPO) -->
                         <div class="col-6 col-md-3">
                             <label class="form-label small fw-bold text-muted text-uppercase">Fecha del Abono</label>
                             <input type="date" name="fecha" id="fechaAbono" class="form-control" value="{{ date('Y-m-d') }}">
                         </div>
-                        <!-- N° DE PAGO -->
                         <div class="col-6 col-md-2">
                             <label class="form-label small fw-bold text-muted text-uppercase">N° de Pago</label>
                             <input type="text" name="npago" class="form-control" value="{{ $ultimoNPago }}">
                         </div>
 
-                        <!-- FORMA DE PAGO -->
                         <div class="col-6 col-md-3">
                             <label class="form-label small fw-bold text-muted text-uppercase">Forma de Pago</label>
                             <select name="fpago" class="form-select">
@@ -190,7 +192,6 @@
                             </select>
                         </div>
 
-                        <!-- ACCIÓN / LIQUIDACIÓN -->
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted text-uppercase">Acción</label>
                             <select name="tipo" id="selectTipoAccion" class="form-select fw-bold text-primary" onchange="evaluarAccionLiquidar()">
@@ -199,7 +200,6 @@
                             </select>
                         </div>
 
-                        <!-- TIPO DE REAGENDADO -->
                         <div class="col-md-4" id="contenedorTipoReagendar">
                             <label class="form-label small fw-bold text-muted text-uppercase">Tipo de Reagendado</label>
                             <select name="tipo_reagendar" id="selectTipoReagendar" class="form-select" onchange="evaluarTipoReagendado()">
@@ -208,7 +208,6 @@
                             </select>
                         </div>
 
-                        <!-- CAMPO DE FECHA DE REAGENDA MANUAL (OCULTO POR DEFECTO) -->
                         <div class="col-md-4" id="contenedorFechaReagendarManual" style="display: none;">
                             <label class="form-label small fw-bold text-muted text-uppercase">Fecha Próximo Cobro</label>
                             <input type="date" name="fecha_reagendar" id="inputFechaReagendarManual" class="form-control" value="{{ date('Y-m-d') }}">
@@ -227,40 +226,35 @@
         </div>
     </form>
 
-    <!-- BARRA DE BOTONES DE ACCIÓN Y AGENDA DE COBRO  -->
+    <!-- BARRA DE BOTONES DE ACCIÓN Y AGENDA DE COBRO -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-3">
             <div class="row align-items-center g-3">
                 <div class="col-lg-8">
                     <div class="d-flex flex-wrap gap-2">
-                        <!-- 1. NOTAS -->
                         <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" data-bs-toggle="modal" data-bs-target="#modalNotas">
                             <i class="bi bi-journal-text text-primary me-1"></i> Notas
                         </button>
 
-                        <!-- 2. AGENDAR -->
                         <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" data-bs-toggle="modal" data-bs-target="#modalAgendar">
                             <i class="bi bi-calendar-plus text-warning me-1"></i> Agendar
                         </button>
 
-                        <!-- 3. PRECIOS -->
                         <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" data-bs-toggle="modal" data-bs-target="#modalPrecios">
                             <i class="bi bi-list-columns-reverse text-success me-1"></i> Precios
                         </button>
 
-                        <!-- 4. HISTORIAL -->
                         <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" data-bs-toggle="modal" data-bs-target="#modalHistorial">
                             <i class="bi bi-clock-history text-info me-1"></i> Historial
                         </button>
 
-                        <!-- 5. APLICAR DESC. -->
                         <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-warning" data-bs-toggle="modal" data-bs-target="#modalDescuento">
                             <i class="bi bi-gift-fill me-1"></i> APLICAR DESC.
                         </button>
                     </div>
                 </div>
 
-                <!-- AGENDA DE COBRO (Panel Lateral Derecho) -->
+                <!-- AGENDA DE COBRO -->
                 <div class="col-lg-4 text-lg-end border-start-lg">
                     <span class="stat-label text-uppercase text-muted fw-bold d-block mb-1" style="font-size: 0.72rem;">AGENDA DE COBRO</span>
                     <div class="small fw-bold text-dark">
@@ -278,9 +272,8 @@
         </div>
     </div>
 
-    <!-- BLOQUE 1: COBRADOR Y VENDEDOR ASIGNADO (Imagen 1) -->
+    <!-- BLOQUE 1: COBRADOR Y VENDEDOR ASIGNADO -->
     <div class="row g-3 mb-4">
-        <!-- COBRADOR ASIGNADO -->
         <div class="col-md-6">
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3 d-flex justify-content-between align-items-center">
@@ -290,7 +283,6 @@
                             <i class="bi bi-person-badge text-primary me-2"></i> {{ $cobradorAsignado }}
                         </strong>
                     </div>
-                    <!-- Botón circular azul para abrir modal de Reasignar Cobrador -->
                     <button type="button" class="btn btn-primary rounded-circle p-2 shadow-sm d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;" data-bs-toggle="modal" data-bs-target="#modalReasignarCobrador" title="Cambiar Cobrador">
                         <i class="bi bi-arrow-repeat fs-5"></i>
                     </button>
@@ -298,7 +290,6 @@
             </div>
         </div>
 
-        <!-- VENDEDOR ASIGNADO -->
         <div class="col-md-6">
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
@@ -311,7 +302,7 @@
         </div>
     </div>
 
-    <!-- BLOQUE 2: ARTÍCULOS A LIQUIDAR (Imagen 1 y 3) -->
+    <!-- BLOQUE 2: ARTÍCULOS A LIQUIDAR -->
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
             <h5 class="fw-bold text-dark mb-4 d-flex align-items-center">
@@ -333,7 +324,6 @@
                     <tbody>
                         @forelse($detallesArticulos as $art)
                             @php
-                                // Cálculo de escala de descuento según mes de amortización
                                 $escalas = [1 => 0.40, 2 => 0.35, 3 => 0.30, 4 => 0.25, 5 => 0.20, 6 => 0.15, 7 => 0.10, 8 => 0.05];
                                 $pctDesc = $escalas[$mesesAmortizacion] ?? 0.00;
                                 $precioUnitario = floatval($art->precio_unitario ?? 0);
@@ -341,7 +331,7 @@
                             @endphp
                             <tr>
                                 <td>
-                                    <span class="badge bg-primary bg-opacity-10 text-primary fw-bold px-3 py-2 rounded-pill">
+                                    <span class="badge bg-light text-dark border fw-bold px-3 py-2 rounded-pill">
                                         {{ $art->cantidad ?? 1 }} pza
                                     </span>
                                 </td>
@@ -370,9 +360,7 @@
     </div>
 
 
-<!-- ==========================================
-     MODAL 1: BITÁCORA DE NOTAS 
-========================================== -->
+<!-- MODAL 1: BITÁCORA DE NOTAS -->
 <div class="modal fade" id="modalNotas" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -401,9 +389,7 @@
 </div>
 
 
-<!-- ==========================================
-     MODAL 2: REAGENDAR SIGUIENTE VISITA 
-========================================== -->
+<!-- MODAL 2: REAGENDAR SIGUIENTE VISITA -->
 <div class="modal fade" id="modalAgendar" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -419,7 +405,7 @@
                     <input type="date" name="nueva_fecha" class="form-control form-control-lg rounded-3" value="{{ !empty($proximoPago) ? \Carbon\Carbon::parse($proximoPago)->format('Y-m-d') : date('Y-m-d') }}" required>
                 </div>
                 <div class="modal-footer border-0 pt-0 pe-4 pb-4">
-                    <button type="submit" class="btn btn-warning text-white rounded-3 px-4 fw-bold shadow-sm w-100 py-2">
+                    <button type="submit" class="btn btn-warning text-dark rounded-3 px-4 fw-bold shadow-sm w-100 py-2">
                         Confirmar Fecha
                     </button>
                 </div>
@@ -429,9 +415,7 @@
 </div>
 
 
-<!-- ==========================================
-     MODAL 3: ESCALA DE PRECIOS Y DESCUENTOS 
-========================================== -->
+<!-- MODAL 3: ESCALA DE PRECIOS Y DESCUENTOS -->
 <div class="modal fade" id="modalPrecios" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -441,7 +425,6 @@
             </div>
             <div class="modal-body p-4">
                 @php
-                    // Obtener los detalles de los productos pertenecientes a esta venta
                     $detallesVenta = DB::table('venta_detalles')->where('venta_id', $venta->id)->get();
                 @endphp
 
@@ -489,9 +472,7 @@
 </div>
 
 
-<!-- ==========================================
-     MODAL HISTORIAL DE ABONOS CON NOMBRE DE COBRADOR
-========================================== -->
+<!-- MODAL HISTORIAL DE ABONOS -->
 <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -523,8 +504,8 @@
                                         {{ \Carbon\Carbon::parse($ab->a_fecha ?? $ab->created_at)->format('d/m/Y h:i A') }}
                                     </td>
                                     <td>
-                                        <span class="badge bg-primary bg-opacity-10 text-primary fw-bold px-3 py-2 rounded-pill">
-                                            <i class="bi bi-person-badge me-1"></i> {{ $ab->nombre_cobrador }}
+                                        <span class="badge bg-light text-dark border fw-bold px-3 py-2 rounded-pill">
+                                            <i class="bi bi-person-badge text-primary me-1"></i> {{ $ab->nombre_cobrador }}
                                         </span>
                                     </td>
                                     <td class="text-end fw-bold text-success fs-6">
@@ -544,9 +525,7 @@
     </div>
 </div>
 
-<!-- ==========================================
-     MODAL 5: APLICAR BONO DESCUENTO (Imagen 6)
-========================================== -->
+<!-- MODAL 5: APLICAR BONO DESCUENTO -->
 <div class="modal fade" id="modalDescuento" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
@@ -593,7 +572,6 @@
                     <input type="text" id="inputBuscarModal" class="form-control border-start-0" placeholder="Ej. Juan Pérez..." autocomplete="off">
                 </div>
 
-                <!-- CONTENEDOR DE RESULTADOS DINÁMICOS -->
                 <div id="listaResultadosModal" class="list-group search-results-list shadow-sm rounded-3"></div>
             </div>
             <div class="modal-footer border-0 pt-0">
@@ -629,13 +607,25 @@
                     @endphp
                     @forelse($evidencias as $ev)
                         @php
-                            // Generar la URL accesible desde el acceso público
-                            $urlImagen = asset('storage/' . ltrim($ev->ruta_imagen, '/'));
+                            $rutaLimpia = preg_replace('#^(public/|storage/)#', '', ltrim($ev->ruta_imagen, '/'));
+                            $urlImagen  = url('ver-archivo/' . $rutaLimpia);
                         @endphp
                         <div class="col-4">
-                            <a href="{{ $urlImagen }}" target="_blank">
-                                <img src="{{ $urlImagen }}" class="img-fluid rounded-3 border shadow-sm" style="height: 90px; object-fit: cover; width: 100%;" alt="Evidencia">
-                            </a>
+                            <div class="position-relative">
+                                <a href="{{ $urlImagen }}" target="_blank">
+                                    <img src="{{ $urlImagen }}" class="img-fluid rounded-3 border shadow-sm" style="height: 90px; object-fit: cover; width: 100%;" alt="Evidencia">
+                                </a>
+                                <form action="{{ route('abonos.evidencia.destroy', $ev->id) }}" method="POST"
+                                    onsubmit="return confirm('¿Seguro que deseas eliminar esta imagen?');"
+                                    style="position: absolute; top: 4px; right: 4px;">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-danger btn-sm p-1 d-flex align-items-center justify-content-center shadow"
+                                            style="width: 24px; height: 24px; border-radius: 50%;" title="Eliminar foto">
+                                        <i class="bi bi-trash-fill" style="font-size: 0.7rem;"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     @empty
                         <div class="col-12 text-center text-muted py-3 small">No hay evidencias guardadas para esta venta.</div>
@@ -662,7 +652,6 @@
                         <form action="{{ route('abonos.cobrador.update') }}" method="POST" class="d-inline">
                             @csrf
                             <input type="hidden" name="venta_id" value="{{ $venta->id }}">
-                            {{-- Se envía el UUID primario del usuario ($cob->id) para no violar la Foreign Key --}}
                             <input type="hidden" name="cobrador_user_id" value="{{ $cob->id }}">
                             <button type="submit" class="list-group-item list-group-item-action border-0 rounded-3 py-3 px-3 mb-1 d-flex align-items-center fw-bold text-dark hover-bg-light">
                                 <div class="bg-light p-2 rounded-3 me-3 text-secondary border">
@@ -682,13 +671,11 @@
 </div>
 
 <script>
-    // Búsqueda interactiva AJAX dentro del Modal
     document.addEventListener('DOMContentLoaded', function() {
         const input = document.getElementById('inputBuscarModal');
         const lista = document.getElementById('listaResultadosModal');
         let timeout = null;
 
-        // 1. Foco automático y limpieza al abrir el modal de búsqueda
         const modalElement = document.getElementById('modalBuscarCliente');
         if (modalElement) {
             modalElement.addEventListener('shown.bs.modal', function () {
@@ -700,7 +687,6 @@
             });
         }
 
-        // 2. Búsqueda en tiempo real (debounce 300ms)
         if (input) {
             input.addEventListener('keyup', function() {
                 clearTimeout(timeout);
@@ -722,7 +708,6 @@
                             }
 
                             data.forEach(item => {
-                                // Toma de identificadores resguardando UUID primario > legacy > folio
                                 const targetId = item.id_venta || item.venta_uuid || item.venta_id || item.venta_id_legacy;
                                 const folioStr = item.folio || item.venta_id_legacy || 'S/N';
                                 const direccion = (item.cliente_colonia ? item.cliente_colonia + ', ' : '') + (item.cliente_ciudad || '');
@@ -732,7 +717,6 @@
                                 option.className = 'list-group-item list-group-item-action search-result-item py-2 px-3 border-bottom';
                                 option.style.cursor = 'pointer';
                                 
-                                // Forzar navegación limpia por JS al ID único seleccionado
                                 option.onclick = function() {
                                     window.location.href = `{{ url('/abonos') }}/${targetId}`;
                                 };
@@ -744,7 +728,7 @@
                                             <small class="text-muted"><i class="bi bi-geo-alt me-1 text-danger"></i>${direccion}</small>
                                         </div>
                                         <div class="text-end">
-                                            <span class="badge bg-primary bg-opacity-10 text-primary mb-1 fw-bold">Folio #${folioStr}</span>
+                                            <span class="badge bg-light text-dark border mb-1 fw-bold">Folio #${folioStr}</span>
                                             <small class="d-block text-danger fw-bold">$${saldo}</small>
                                         </div>
                                     </div>
@@ -760,7 +744,6 @@
         }
     });
 
-    // 1. Guardar Teléfono vía AJAX
     function actualizarTelefonoCliente(clienteId) {
         const telInput = document.getElementById('inputTelefonoCliente');
         const tel = telInput.value;
@@ -786,7 +769,6 @@
         .catch(err => console.error('Error al actualizar teléfono:', err));
     }
 
-    // 2. Capturar y fijar geolocalización GPS
     function capturarUbicacionGPS(clienteId) {
         const status = document.getElementById('statusGPS');
         if (!navigator.geolocation) {
@@ -819,7 +801,6 @@
         });
     }
 
-    // Evaluación dinámica de Acción Liquidar
     function evaluarAccionLiquidar() {
         const selectAccion = document.getElementById('selectTipoAccion');
         const inputAbono = document.getElementById('abono');
@@ -828,7 +809,6 @@
         const saldoRestante = parseFloat(inputAbono.getAttribute('data-restante')) || 0;
 
         if (selectAccion.value === '2') {
-            // Cargar el saldo completo automáticamente para liquidar
             inputAbono.value = saldoRestante.toFixed(2);
             inputAbono.readOnly = true;
             if(contenedorReagendar) contenedorReagendar.style.display = 'none';
@@ -841,7 +821,6 @@
         }
     }
 
-    // Evaluación dinámica de Tipo de Reagendado (Auto / Fecha)
     function evaluarTipoReagendado() {
         const selectReagendar = document.getElementById('selectTipoReagendar');
         const contenedorManual = document.getElementById('contenedorFechaReagendarManual');
@@ -853,11 +832,9 @@
         }
     }
 
-    // Validación de abonos
     let enviandoAbono = false;
 
     function validarMontoAbono() {
-        // Si ya se está enviando el formulario, bloquear cualquier segundo clic
         if (enviandoAbono) {
             return false;
         }
@@ -880,7 +857,6 @@
             return false;
         }
 
-        // Activar bandera y deshabilitar botón visualmente de inmediato
         enviandoAbono = true;
         const btn = document.getElementById('btnGuardarAbono');
         if (btn) {

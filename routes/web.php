@@ -14,6 +14,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\VentaController;
 use App\Http\Controllers\VentaPdfController;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 // Rutas Públicas (Login)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -108,4 +109,30 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/gastos/prestamos/abonar', [GastoController::class, 'abonarPrestamo'])->name('gastos.prestamos.abonar');
     Route::get('/gastos/prestamos/historial/{id}', [GastoController::class, 'historialAbonosPrestamo'])->name('gastos.prestamos.historial');
     Route::delete('/gastos/eliminar', [GastoController::class, 'eliminarRegistro'])->name('gastos.eliminar');
+
+    Route::get('/ver-archivo/{path}', function ($path) {
+        $path = ltrim($path, '/');
+
+        // Evitar traversal de directorios (../)
+        if (str_contains($path, '..')) {
+            abort(403);
+        }
+
+        $rutaReal = storage_path('app/public/' . $path);
+
+        if (!file_exists($rutaReal)) {
+            // Respaldo por si quedó en storage/app/
+            $rutaAlterna = storage_path('app/' . $path);
+            if (file_exists($rutaAlterna)) {
+                $rutaReal = $rutaAlterna;
+            } else {
+                abort(404);
+            }
+        }
+
+        return response()->file($rutaReal);
+    })->where('path', '.*')->name('archivo.ver');
+
+    Route::delete('/abonos/evidencia/{id}', [AbonoController::class, 'eliminarEvidencia'])->name('abonos.evidencia.destroy');
+
 });

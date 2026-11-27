@@ -11,7 +11,6 @@
     $puedeEliminarVenta  = auth()->user()->tienePermiso('ventas.delete');
     $esEdicion           = isset($ventaEditar);
 
-    // Valores iniciales (Venta nueva vs Edición)
     $vendedorNombreInit  = $esEdicion ? ($ventaEditar->vendedor->username ?? $usuarioLogueado->username) : $usuarioLogueado->username;
     $tipoVentaInit       = $esEdicion ? $ventaEditar->tipo_venta : 'Credito';
     $tipoVentaLabelInit  = $tipoVentaInit === 'Contado' ? '💵 Contado' : '📝 Crédito';
@@ -22,6 +21,7 @@
     $anticipoInit        = $esEdicion ? floatval($ventaEditar->anticipo ?? 0) : 0;
     $clienteIdInit       = $esEdicion ? $ventaEditar->cliente_id : '';
     $clienteNombreInit   = $esEdicion ? ($ventaEditar->cliente->nombre ?? 'Seleccionar...') : '';
+    $clienteRefInit      = $esEdicion ? ($ventaEditar->cliente->referencias ?? '') : '';
     $cobradorIdInit      = $esEdicion ? ($ventaEditar->cobrador_id ?? '') : '';
     $cobradorNombreInit  = $esEdicion ? ($ventaEditar->cobrador->username ?? '') : '';
     $frecuenciaInit      = $esEdicion ? ($ventaEditar->frecuencia_nombre ?? 'Semanal') : 'Semanal';
@@ -195,7 +195,7 @@
                 <!-- 10. PAGOS -->
                 <div class="col-6 col-md-1 campo-credito">
                     <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalPagos">
-                        <small class="text-muted fw-bold d-block extra-small">Pagos</small>
+                        <small class="text-muted fw-bold d-block extra-small">Meses</small>
                         <input type="hidden" id="num_pagos" name="num_pagos" value="{{ $numPagosInit }}">
                         <span class="fw-bold text-dark d-block text-center mt-1" id="lbl_num_pagos">{{ $numPagosInit }}</span>
                     </div>
@@ -216,6 +216,21 @@
                         <small class="text-muted fw-bold d-block extra-small">Día</small>
                         <input type="hidden" id="input_dia_semana" name="dia_semana" value="{{ $diaSemanaInit }}">
                         <span class="fw-bold text-dark d-block text-center mt-1" id="lbl_dia_semana">{{ $diaSemanaInit }}</span>
+                    </div>
+                </div>
+
+                <!-- 13. PISTAS / SEÑAS DEL DOMICILIO (OPCIONAL PARA EL COBRADOR) -->
+                <div class="col-12 campo-credito">
+                    <div class="p-2 border rounded-3 d-flex flex-wrap flex-sm-nowrap align-items-center gap-2" style="background-color: #F7F3E8; border-color: rgba(142, 91, 50, 0.35) !important;">
+                        <span class="badge px-2 py-1 text-white" style="background-color: #8E5B32;">
+                            <i class="bi bi-signpost-split-fill me-1"></i> Pista / Señas Domicilio (Opcional)
+                        </span>
+                        <input type="text"
+                            id="input_referencias_domicilio"
+                            name="referencias_domicilio"
+                            class="form-control form-control-sm border-0 bg-transparent fw-semibold text-dark"
+                            value="{{ $clienteRefInit }}"
+                            placeholder="Ej. Portón rojo, casa de dos pisos frente a tienda (Dejar vacío si no aplica)...">
                     </div>
                 </div>
 
@@ -421,7 +436,7 @@
                                 <input type="text" id="pos_nc_telefono" class="form-control form-control-sm rounded-3" placeholder="Teléfono (10 dígitos)">
                             </div>
                         </div>
-                        <div class="row g-2 mb-3">
+                        <div class="row g-2 mb-2">
                             <div class="col-md-4">
                                 <input type="text" id="pos_nc_ciudad" class="form-control form-control-sm rounded-3" placeholder="Ciudad / Población">
                             </div>
@@ -430,6 +445,11 @@
                             </div>
                             <div class="col-md-4">
                                 <input type="text" id="pos_nc_calle" class="form-control form-control-sm rounded-3" placeholder="Calle y número">
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-12">
+                                <input type="text" id="pos_nc_referencias" class="form-control form-control-sm rounded-3" placeholder="Pistas o señas del domicilio (Opcional - Ej. Portón rojo)">
                             </div>
                         </div>
                         <div class="d-flex justify-content-end gap-2">
@@ -443,7 +463,7 @@
 
                 <div class="input-group mb-3">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
-                    <input type="text" id="input_buscar_cliente" class="form-control bg-light border-start-0 ps-0" placeholder="Buscar por nombre, ciudad o teléfono..." onkeyup="filtrarClientesModal()">
+                    <input type="text" id="input_buscar_cliente" class="form-control bg-light border-start-0 ps-0" placeholder="Buscar por nombre, ciudad, teléfono o señas..." onkeyup="filtrarClientesModal()">
                 </div>
 
                 <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
@@ -458,15 +478,21 @@
                         </thead>
                         <tbody id="tbody_clientes_modal">
                             @foreach($clientes as $c)
-                                <tr class="item-cliente-modal" data-nombre="{{ strtolower($c->nombre) }}" data-ciudad="{{ strtolower($c->ciudad ?? '') }}" data-colonia="{{ strtolower($c->colonia ?? '') }}" data-tel="{{ $c->telefono ?? '' }}">
+                                @php $refCliente = $c->referencias ?? ''; @endphp
+                                <tr class="item-cliente-modal">
                                     <td>
                                         <strong class="text-dark d-block">{{ $c->nombre }}</strong>
-                                        <small class="text-muted">{{ $c->calle ?? '' }}</small>
+                                        <small class="text-muted d-block">{{ $c->calle ?? '' }}</small>
+                                        @if(!empty($refCliente))
+                                            <span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1">
+                                                <i class="bi bi-signpost-split me-1"></i>{{ $refCliente }}
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="small">{{ implode(', ', array_filter([$c->colonia ?? '', $c->ciudad ?? ''])) ?: '-' }}</td>
                                     <td class="small text-muted">{{ $c->telefono ?? 'Sin Teléfono' }}</td>
                                     <td class="text-end pe-3">
-                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('{{ $c->id }}', '{{ addslashes($c->nombre) }}')">
+                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('{{ $c->id }}', '{{ addslashes($c->nombre) }}', '{{ addslashes($refCliente) }}')">
                                             <i class="bi bi-check2 me-1"></i> Seleccionar
                                         </button>
                                     </td>
@@ -720,9 +746,13 @@
         calcularTotales();
     }
 
-    function setCliente(id, nombre) {
+    function setCliente(id, nombre, referencias = '') {
         document.getElementById('input_cliente_id').value = id;
         document.getElementById('lbl_cliente_nombre').innerHTML = `<i class="bi bi-person-check-fill text-success me-1"></i> ${nombre}`;
+        const inputRef = document.getElementById('input_referencias_domicilio');
+        if (inputRef) {
+            inputRef.value = referencias || '';
+        }
         cerrarModal('modalBuscarCliente');
     }
 
@@ -803,16 +833,23 @@
                 tbody.innerHTML = clientes.map(c => {
                     const ubicacion = [c.colonia, c.ciudad].filter(Boolean).join(', ') || '-';
                     const nombreEsc = (c.nombre || '').replace(/'/g, "\\'");
+                    const refTexto  = c.referencias || '';
+                    const refEsc    = refTexto.replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+                    const badgeRef  = refTexto
+                        ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1"><i class="bi bi-signpost-split me-1"></i>${refTexto}</span>`
+                        : '';
+
                     return `
                         <tr class="item-cliente-modal">
                             <td>
                                 <strong class="text-dark d-block">${c.nombre}</strong>
-                                <small class="text-muted">${c.calle || ''}</small>
+                                <small class="text-muted d-block">${c.calle || ''}</small>
+                                ${badgeRef}
                             </td>
                             <td class="small">${ubicacion}</td>
                             <td class="small text-muted">${c.telefono || 'Sin Teléfono'}</td>
                             <td class="text-end pe-3">
-                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${c.id}', '${nombreEsc}')">
+                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${c.id}', '${nombreEsc}', '${refEsc}')">
                                     <i class="bi bi-check2 me-1"></i> Seleccionar
                                 </button>
                             </td>
@@ -1092,9 +1129,11 @@
                         <small class="text-muted">${art.marca || ''} ${art.modelo ? '('+art.modelo+')' : ''} | Cod: ${art.barras || 'S/C'}</small>
                     </td>
                     <td class="text-center">
-                        <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-1 rounded-pill fw-bold">
-                            ${art.stock_vendedor} pzas.
-                        </span>
+                        <td class="text-center">
+                            <span class="badge bg-light text-dark border border-secondary px-3 py-1 rounded-pill fw-bold">
+                                ${art.stock_vendedor} pzas.
+                            </span>
+                        </td>
                     </td>
                     <td class="text-end fw-bold text-success">$${parseFloat(art.pcontado).toFixed(2)}</td>
                     <td class="text-end pe-3">
@@ -1200,7 +1239,7 @@
         const formData = new FormData(document.getElementById('form_venta'));
 
         fetch(urlGuardarVenta, {
-            method: 'POST', // Laravel lee _method=PUT del FormData automáticamente
+            method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': '{{ csrf_token() }}',
                 'Accept': 'application/json'
@@ -1301,11 +1340,12 @@
     }
 
     function guardarYAsignarClientePos() {
-        const nombre   = document.getElementById('pos_nc_nombre').value.trim();
-        const telefono = document.getElementById('pos_nc_telefono').value.trim();
-        const ciudad   = document.getElementById('pos_nc_ciudad').value.trim();
-        const colonia  = document.getElementById('pos_nc_colonia').value.trim();
-        const calle    = document.getElementById('pos_nc_calle').value.trim();
+        const nombre      = document.getElementById('pos_nc_nombre').value.trim();
+        const telefono    = document.getElementById('pos_nc_telefono').value.trim();
+        const ciudad      = document.getElementById('pos_nc_ciudad').value.trim();
+        const colonia     = document.getElementById('pos_nc_colonia').value.trim();
+        const calle       = document.getElementById('pos_nc_calle').value.trim();
+        const referencias = document.getElementById('pos_nc_referencias').value.trim();
 
         if (!nombre) {
             alert('⚠️ Ingresa el nombre del cliente.');
@@ -1323,7 +1363,8 @@
                 telefono: telefono,
                 ciudad: ciudad,
                 colonia: colonia,
-                calle: calle
+                calle: calle,
+                referencias: referencias
             })
         })
         .then(res => res.json())
@@ -1331,27 +1372,28 @@
             if (data.status === 'success') {
                 const cliente = data.cliente;
 
-                setCliente(cliente.id, cliente.nombre);
+                setCliente(cliente.id, cliente.nombre, cliente.referencias || '');
 
                 const tbody = document.getElementById('tbody_clientes_modal');
                 const newTr = document.createElement('tr');
                 newTr.className = 'item-cliente-modal';
-                newTr.setAttribute('data-nombre', (cliente.nombre || '').toLowerCase());
-                newTr.setAttribute('data-ciudad', (cliente.ciudad || '').toLowerCase());
-                newTr.setAttribute('data-colonia', (cliente.colonia || '').toLowerCase());
-                newTr.setAttribute('data-tel', cliente.telefono || '');
 
                 const ubicacionTexto = [cliente.colonia, cliente.ciudad].filter(Boolean).join(', ') || '-';
+                const refEsc = (cliente.referencias || '').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+                const badgeRef = cliente.referencias
+                    ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1"><i class="bi bi-signpost-split me-1"></i>${cliente.referencias}</span>`
+                    : '';
 
                 newTr.innerHTML = `
                     <td>
                         <strong class="text-dark d-block">${cliente.nombre}</strong>
-                        <small class="text-muted">${cliente.calle || ''}</small>
+                        <small class="text-muted d-block">${cliente.calle || ''}</small>
+                        ${badgeRef}
                     </td>
                     <td class="small">${ubicacionTexto}</td>
                     <td class="small text-muted">${cliente.telefono || 'Sin Teléfono'}</td>
                     <td class="text-end pe-3">
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${cliente.id}', '${cliente.nombre.replace(/'/g, "\\'")}')">
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${cliente.id}', '${cliente.nombre.replace(/'/g, "\\'")}', '${refEsc}')">
                             <i class="bi bi-check2 me-1"></i> Seleccionar
                         </button>
                     </td>
@@ -1364,6 +1406,7 @@
                 document.getElementById('pos_nc_ciudad').value = '';
                 document.getElementById('pos_nc_colonia').value = '';
                 document.getElementById('pos_nc_calle').value = '';
+                document.getElementById('pos_nc_referencias').value = '';
                 toggleFormNuevoClientePos();
             } else {
                 alert('❌ Error: ' + data.message);

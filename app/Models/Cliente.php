@@ -31,6 +31,7 @@ class Cliente extends Model
         'user_id',
         'latitud',
         'longitud',
+        'referencias',
     ];
 
     protected $casts = [
