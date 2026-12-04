@@ -57,7 +57,6 @@ class User extends Authenticatable
 
         return $this->hasRole('administrador')
             || $this->hasRole('admin')
-            || $roleCol === '1'
             || $roleCol === 'admin'
             || $roleCol === 'administrador'
             || strtolower(trim((string) $this->username)) === 'admin';

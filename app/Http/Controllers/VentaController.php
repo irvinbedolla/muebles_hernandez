@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\Articulo;
 use App\Models\InventarioStock;
 use Illuminate\Support\Facades\Schema;
+use Carbon\Carbon;
 
 class VentaController extends Controller
 {
@@ -171,6 +172,19 @@ class VentaController extends Controller
             $venta->fecha_final_pago  = $fechaPrimerPago;
             $venta->dia_semana        = $request->dia_semana ?? null;
             $venta->status = $estatusVenta;
+
+
+
+
+            $plazoPromo = $request->filled('plazo_promocion_meses') ? intval($request->plazo_promocion_meses) : null;
+            $venta->plazo_promocion_meses  = ($request->tipo_venta === 'Credito' && $plazoPromo && $plazoPromo < intval($venta->num_pagos)) ? $plazoPromo : null;
+            $venta->fecha_limite_promocion = $venta->plazo_promocion_meses
+                ? Carbon::parse($fechaVenta)->addMonths($venta->plazo_promocion_meses)->format('Y-m-d')
+                : null;
+            $venta->mostrar_tabla_ticket   = $request->boolean('mostrar_tabla_ticket', true) ? 1 : 0;
+
+
+
             $venta->save();
 
             if ($montoAnticipo > 0) {
@@ -1289,6 +1303,15 @@ class VentaController extends Controller
             $venta->fecha_final_pago  = $request->fecha_primer_pago ?? $venta->fecha_final_pago;
             $venta->dia_semana        = $request->dia_semana ?? $venta->dia_semana;
             $venta->status            = ($request->tipo_venta === 'Contado' || $nuevoSaldo <= 0) ? 'Pagado' : 'Pendiente';
+            
+            $plazoPromo = $request->filled('plazo_promocion_meses') ? intval($request->plazo_promocion_meses) : null;
+            $venta->plazo_promocion_meses  = ($request->tipo_venta === 'Credito' && $plazoPromo && $plazoPromo < intval($venta->num_pagos)) ? $plazoPromo : null;
+            $venta->fecha_limite_promocion = $venta->plazo_promocion_meses
+                ? Carbon::parse($fechaVenta)->addMonths($venta->plazo_promocion_meses)->format('Y-m-d')
+                : null;
+            $venta->mostrar_tabla_ticket   = $request->boolean('mostrar_tabla_ticket', true) ? 1 : 0;
+            
+            
             $venta->save();
 
             DB::commit();

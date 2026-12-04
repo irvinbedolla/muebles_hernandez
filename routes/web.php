@@ -21,6 +21,12 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// Ticket y Boleta Públicos (para compartir enlace directo al cliente)
+Route::get('/ventas/{id}/pdf-ticket', [VentaPdfController::class, 'ticket'])->name('ventas.pdf.ticket');
+Route::get('/ventas/{id}/pdf-boleta/{detalleId}', [VentaPdfController::class, 'boleta'])->name('ventas.pdf.boleta');
+Route::get('/ventas/{id}/pdf-boleta-pc/{detalleId}', [VentaPdfController::class, 'boletaPC'])->name('ventas.pdf.boleta_pc');
+Route::get('/ventas/{id}/pdf-boleta-movil/{detalleId}', [VentaPdfController::class, 'boletaMovil'])->name('ventas.pdf.boleta_movil');
+
 Route::middleware(['auth'])->group(function () {
     Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -60,12 +66,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/ventas/{venta}/inventario-vendedor', [VentaController::class, 'obtenerInventarioVendedorAjax'])->name('ventas.inventario_vendedor');
     Route::post('/ventas/{venta}/cambiar-articulo', [VentaController::class, 'cambiarArticuloVenta'])->name('ventas.cambiar_articulo');
 
-    // PDFs de Ventas
-    Route::get('/ventas/{id}/pdf-ticket', [VentaPdfController::class, 'ticket'])->name('ventas.pdf.ticket');
-    Route::get('/ventas/{id}/pdf-boleta/{detalleId}', [VentaPdfController::class, 'boleta'])->name('ventas.pdf.boleta');
-    Route::get('/ventas/{id}/pdf-boleta-pc/{detalleId}', [VentaPdfController::class, 'boletaPC'])->name('ventas.pdf.boleta_pc');
-    Route::get('/ventas/{id}/pdf-boleta-movil/{detalleId}', [VentaPdfController::class, 'boletaMovil'])->name('ventas.pdf.boleta_movil');
-
+   
     // Cobranza Móvil (Offline IndexedDB) y Agenda de Rutas
     Route::get('/cobrador/mi-ruta', [RutaCobroController::class, 'miRutaCobrador'])->name('cobrador.mi_ruta');
     Route::post('/api/cobrador/sincronizar-abonos', [RutaCobroController::class, 'sincronizarAbonosOffline'])->name('cobrador.sincronizar');
@@ -134,5 +135,6 @@ Route::middleware(['auth'])->group(function () {
     })->where('path', '.*')->name('archivo.ver');
 
     Route::delete('/abonos/evidencia/{id}', [AbonoController::class, 'eliminarEvidencia'])->name('abonos.evidencia.destroy');
-
+    Route::post('/abonos/liquidar-promocion', [AbonoController::class, 'liquidarConPromocion'])->name('abonos.liquidar_promocion');
+    
 });

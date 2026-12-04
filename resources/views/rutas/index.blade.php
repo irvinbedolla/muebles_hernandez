@@ -110,6 +110,7 @@
         </a>
 
         <!-- Pestañas Hoy, Mañana y siguientes días -->
+        <!-- Pestañas de los próximos 7 días con fecha -->
         @php
             $diasNombres = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
         @endphp
@@ -119,7 +120,7 @@
                 $fechaStr  = $fechaIter->format('Y-m-d');
                 $esActivo  = ($vista === 'agenda' && $fechaSeleccionada === $fechaStr);
                 $conteo    = $agendaSemanal[$fechaStr] ?? 0;
-                $etiqueta  = ($i === 0) ? 'Hoy' : (($i === 1) ? 'Mañana' : $diasNombres[$fechaIter->dayOfWeek] . ' ' . $fechaIter->format('d'));
+                $etiqueta  = $diasNombres[$fechaIter->dayOfWeek] . ' ' . $fechaIter->format('d');
             @endphp
             <a href="{{ route('rutas.index', ['vista' => 'agenda', 'fecha' => $fechaStr, 'cobrador_id' => $cobradorId, 'buscar' => $buscar]) }}"
                class="btn {{ $esActivo ? 'btn-primary shadow-sm' : 'btn-white bg-white border text-dark' }} rounded-4 px-3 py-2 text-nowrap d-flex align-items-center gap-2">

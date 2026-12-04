@@ -29,6 +29,26 @@
     </div>
 
     <!-- ENCABEZADO DE LA CUENTA -->
+    @if(!empty($venta->plazo_promocion_meses) && $aux4 > 0 && $venta->status !== 'Pagado')
+        @php
+            $fechaLimPromo = !empty($venta->fecha_limite_promocion) ? \Carbon\Carbon::parse($venta->fecha_limite_promocion) : null;
+            $promoVigente  = !$fechaLimPromo || now()->startOfDay()->lte($fechaLimPromo);
+        @endphp
+        <div class="alert {{ $promoVigente ? 'alert-info border-info' : 'alert-secondary border-secondary' }} rounded-4 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+            <div>
+                <i class="bi bi-stars me-1"></i>
+                <strong>Acuerdo Pronto Pago ({{ $venta->plazo_promocion_meses }} {{ $venta->plazo_promocion_meses == 1 ? 'Mes' : 'Meses' }}):</strong>
+                @if($promoVigente)
+                    Si liquida antes del <strong>{{ $fechaLimPromo ? $fechaLimPromo->format('d/m/Y') : 'plazo acordado' }}</strong>, se respeta el precio de {{ $venta->plazo_promocion_meses }} meses (revisar botón <em>Precios</em> para aplicar bono de diferencia).
+                @else
+                    La fecha límite promocional ({{ $fechaLimPromo->format('d/m/Y') }}) ha vencido. Aplica el saldo normal del contrato.
+                @endif
+            </div>
+            <span class="badge {{ $promoVigente ? 'bg-info text-dark' : 'bg-secondary' }} rounded-pill px-3 py-2">
+                {{ $promoVigente ? 'PROMOCIÓN VIGENTE' : 'PLAZO NORMAL' }}
+            </span>
+        </div>
+    @endif
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
             <div class="row align-items-center g-3">
@@ -324,10 +344,29 @@
                     <tbody>
                         @forelse($detallesArticulos as $art)
                             @php
-                                $escalas = [1 => 0.40, 2 => 0.35, 3 => 0.30, 4 => 0.25, 5 => 0.20, 6 => 0.15, 7 => 0.10, 8 => 0.05];
-                                $pctDesc = $escalas[$mesesAmortizacion] ?? 0.00;
                                 $precioUnitario = floatval($art->precio_unitario ?? 0);
-                                $precioLiquidacion = $precioUnitario - ($precioUnitario * $pctDesc);
+                                $articuloId = $art->articulo_id ?? null;
+
+                                if (!$articuloId && !empty($art->nombre_articulo)) {
+                                    $articuloId = DB::table('articulos')
+                                        ->where('nombre', $art->nombre_articulo)
+                                        ->value('id');
+                                }
+
+                                $precioPersonalizado = $articuloId
+                                    ? DB::table('articulo_precios')
+                                        ->where('articulo_id', $articuloId)
+                                        ->where('meses', $mesesAmortizacion)
+                                        ->value('precio_total')
+                                    : null;
+
+                                if ($precioPersonalizado !== null) {
+                                    $precioLiquidacion = floatval($precioPersonalizado);
+                                } else {
+                                    $escalas = [1 => 0.40, 2 => 0.35, 3 => 0.30, 4 => 0.25, 5 => 0.20, 6 => 0.15, 7 => 0.10, 8 => 0.05];
+                                    $pctDesc = $escalas[$mesesAmortizacion] ?? 0.00;
+                                    $precioLiquidacion = $precioUnitario - ($precioUnitario * $pctDesc);
+                                }
                             @endphp
                             <tr>
                                 <td>
@@ -429,10 +468,29 @@
                 @endphp
 
                 @forelse($detallesVenta as $art)
+                    @php
+                        $pBase = floatval($art->precio_unitario ?? 0);
+                        $articuloId = $art->articulo_id ?? null;
+
+                        if (!$articuloId && !empty($art->nombre_articulo)) {
+                            $articuloId = DB::table('articulos')
+                                ->where('nombre', $art->nombre_articulo)
+                                ->value('id');
+                        }
+
+                        $preciosGuardados = $articuloId
+                            ? DB::table('articulo_precios')
+                                ->where('articulo_id', $articuloId)
+                                ->orderBy('meses')
+                                ->get()
+                                ->keyBy('meses')
+                            : collect();
+                    @endphp
+
                     <div class="bg-light p-3 rounded-3 mb-3 border">
                         <strong class="text-dark">Artículo:</strong> {{ $art->nombre_articulo ?? 'Producto' }} 
                         <span class="text-muted ms-2">|</span> 
-                        <strong class="text-dark ms-2">Precio Base:</strong> ${{ number_format($art->precio_unitario, 2) }}
+                        <strong class="text-dark ms-2">Precio Base:</strong> ${{ number_format($pBase, 2) }}
                     </div>
 
                     <div class="table-responsive">
@@ -440,26 +498,30 @@
                             <thead class="border-bottom">
                                 <tr class="text-muted small text-uppercase">
                                     <th>Mes</th>
-                                    <th class="text-center">Descuento</th>
+                                    <th class="text-center">Ahorro / Descuento</th>
                                     <th class="text-end">Precio Líquido</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @php
-                                    $porcentajes = [1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15, 7 => 10, 8 => 5];
-                                    $pBase = floatval($art->precio_unitario);
-                                @endphp
-                                @foreach($porcentajes as $mes => $pct)
+                                @for($mes = 1; $mes <= 12; $mes++)
                                     @php
-                                        $descMonto = $pBase * ($pct / 100);
-                                        $pLiquido = $pBase - $descMonto;
+                                        if ($preciosGuardados->has($mes)) {
+                                            $pLiquido = floatval($preciosGuardados[$mes]->precio_total);
+                                            $ahorro = max(0, $pBase - $pLiquido);
+                                            $etiquetaDesc = $ahorro > 0 ? '-$' . number_format($ahorro, 2) : '$0.00';
+                                        } else {
+                                            $porcentajes = [1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15, 7 => 10, 8 => 5];
+                                            $pct = $porcentajes[$mes] ?? 0;
+                                            $pLiquido = $pBase - ($pBase * ($pct / 100));
+                                            $etiquetaDesc = $pct > 0 ? "-{$pct}%" : '0%';
+                                        }
                                     @endphp
                                     <tr>
                                         <td class="fw-bold text-secondary">Mes {{ $mes }}</td>
-                                        <td class="text-center text-success fw-bold">-{{ $pct }}%</td>
+                                        <td class="text-center text-success fw-bold">{{ $etiquetaDesc }}</td>
                                         <td class="text-end fw-bold text-dark">${{ number_format($pLiquido, 2) }}</td>
                                     </tr>
-                                @endforeach
+                                @endfor
                             </tbody>
                         </table>
                     </div>

@@ -29,6 +29,10 @@
     $primerPagoInit      = ($esEdicion && $ventaEditar->fecha_primer_pago) ? \Carbon\Carbon::parse($ventaEditar->fecha_primer_pago)->format('Y-m-d') : date('Y-m-d', strtotime('+7 days'));
     $primerPagoLabelInit = \Carbon\Carbon::parse($primerPagoInit)->format('d/m/Y');
     $diaSemanaInit       = $esEdicion ? ($ventaEditar->dia_semana ?? 'Sábado') : 'Sábado';
+
+    $plazoPromoInit      = $esEdicion ? ($ventaEditar->plazo_promocion_meses ?? '') : '';
+    $mostrarTablaInit    = $esEdicion ? (bool)($ventaEditar->mostrar_tabla_ticket ?? true) : true;
+
 @endphp
 
 <div class="container-fluid px-0" style="max-width: 1200px;">
@@ -233,6 +237,42 @@
                             placeholder="Ej. Portón rojo, casa de dos pisos frente a tienda (Dejar vacío si no aplica)...">
                     </div>
                 </div>
+
+
+                <!-- 14. ACUERDO DE PRONTO PAGO (PLAZO PROMOCIONAL) Y OPCIONES DE TICKET -->
+                <div class="col-12 col-md-7 campo-credito">
+                    <div class="p-2 border rounded-3 bg-info bg-opacity-10 border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-info text-dark">
+                                    <i class="bi bi-stars me-1"></i> Trato Pronto Pago (Opcional)
+                                </span>
+                                <small class="text-muted fw-semibold">Si liquida antes de:</small>
+                            </div>
+                            <small id="lbl_preview_promo" class="d-block fw-bold text-primary mt-1" style="display: none !important;"></small>
+                        </div>
+                        <select name="plazo_promocion_meses" id="select_plazo_promocion" class="form-select form-select-sm w-auto fw-bold border-info" onchange="calcularTotales()">
+                            <option value="">Sin promoción (Plazo normal)</option>
+                            @for($mp = 1; $mp <= 11; $mp++)
+                                <option value="{{ $mp }}" {{ (string)$plazoPromoInit === (string)$mp ? 'selected' : '' }}>
+                                    {{ $mp }} {{ $mp === 1 ? 'Mes' : 'Meses' }}
+                                </option>
+                            @endfor
+                        </select>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-5">
+                    <div class="p-2 border rounded-3 bg-light d-flex align-items-center justify-content-between h-100">
+                        <div class="form-check form-switch m-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="chk_mostrar_tabla_ticket" name="mostrar_tabla_ticket" value="1" {{ $mostrarTablaInit ? 'checked' : '' }}>
+                            <label class="form-check-label small fw-bold text-dark" for="chk_mostrar_tabla_ticket">
+                                Mostrar tabla de plazos (1-12m) en Ticket
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
 
             </div>
         </div>
@@ -1011,15 +1051,33 @@
         const tipo = document.getElementById('tipo_venta').value;
         const meses = parseInt(document.getElementById('num_pagos').value) || 1;
         const anticipo = parseFloat(document.getElementById('anticipo').value) || 0;
+        const selectPromo = document.getElementById('select_plazo_promocion');
+        const mesesPromo = selectPromo ? (parseInt(selectPromo.value) || 0) : 0;
 
         let totalVenta = 0;
+        let totalPromo = 0;
+
         carrito.forEach(item => {
             let precio = parseFloat(item.pcontado);
+            let precioPromoItem = precio;
+
             if (tipo === 'Credito') {
                 const precioMesObj = (item.precios_credito || []).find(p => p.meses === meses);
-                precio = precioMesObj ? parseFloat(precioMesObj.precio_total) : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[meses] || 0) / 100)));
+                precio = precioMesObj
+                    ? parseFloat(precioMesObj.precio_total)
+                    : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[meses] || 0) / 100)));
+
+                if (mesesPromo > 0) {
+                    const promoObj = (item.precios_credito || []).find(p => p.meses === mesesPromo);
+                    precioPromoItem = promoObj
+                        ? parseFloat(promoObj.precio_total)
+                        : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[mesesPromo] || 0) / 100)));
+                }
             }
-            totalVenta += (precio * item.cantidad) - (parseFloat(item.descuento) || 0);
+
+            const desc = parseFloat(item.descuento) || 0;
+            totalVenta += (precio * item.cantidad) - desc;
+            totalPromo += (precioPromoItem * item.cantidad) - desc;
         });
 
         const saldoRestante = Math.max(0, totalVenta - anticipo - abonosPreviosVenta);
@@ -1033,6 +1091,26 @@
 
         document.getElementById('txt_cuota').innerText = `$${cuota.toFixed(2)}`;
         document.getElementById('input_cuota').value = cuota.toFixed(2);
+
+        // Actualizar vista previa de promoción en vivo
+        const lblPreview = document.getElementById('lbl_preview_promo');
+        if (lblPreview) {
+            if (tipo === 'Credito' && mesesPromo > 0 && carrito.length > 0) {
+                if (mesesPromo >= meses) {
+                    lblPreview.style.display = 'block';
+                    lblPreview.className = 'd-block fw-bold text-danger mt-1';
+                    lblPreview.innerText = `⚠️ El plazo promocional (${mesesPromo}m) debe ser menor al plazo del contrato (${meses}m).`;
+                } else {
+                    const ahorro = Math.max(0, totalVenta - totalPromo);
+                    const porLiquidarPromo = Math.max(0, totalPromo - anticipo - abonosPreviosVenta);
+                    lblPreview.style.display = 'block';
+                    lblPreview.className = 'd-block fw-bold text-primary mt-1';
+                    lblPreview.innerText = `Precio a ${mesesPromo}m: $${totalPromo.toFixed(2)} (Por liquidar: $${porLiquidarPromo.toFixed(2)} | Bonificación: $${ahorro.toFixed(2)})`;
+                }
+            } else {
+                lblPreview.style.display = 'none';
+            }
+        }
     }
 
     function manejarScanner(e) {

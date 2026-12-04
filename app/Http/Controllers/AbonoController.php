@@ -16,11 +16,35 @@ class AbonoController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
-        $tipoSeccion = $user->isAdmin() ? 0 : 1;
+       // Detectar rol real desde la tabla roles / relación del usuario
+        $nombreRol = '';
+        if (method_exists($user, 'roles') && $user->roles()->exists()) {
+            $nombreRol = mb_strtolower($user->roles()->pluck('name')->implode(' '));
+        } elseif (!empty($user->role_id)) {
+            $nombreRol = mb_strtolower((string) DB::table('roles')->where('id', $user->role_id)->value('name'));
+        } else {
+            $nombreRol = mb_strtolower((string) ($user->role_name ?? $user->role ?? ''));
+        }
+
+        // Es Admin ÚNICAMENTE si su rol dice explícitamente 'admin' o 'administrador'
+        $esAdmin    = str_contains($nombreRol, 'admin');
+        $esVendedor = str_contains($nombreRol, 'vendedor');
+        $esCobrador = str_contains($nombreRol, 'cobrador');
+
+        $tipoSeccion = $esAdmin ? 0 : 1;
+
+        $esVendedor = method_exists($user, 'hasRole')
+            ? ($user->hasRole('vendedor') || $user->hasRole('Vendedor'))
+            : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'vendedor') !== false);
+
+        $esCobrador = method_exists($user, 'hasRole')
+            ? ($user->hasRole('cobrador') || $user->hasRole('Cobrador'))
+            : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'cobrador') !== false);
 
         $tipoAbono      = $request->input('tipo', 1);
         $dia            = $request->input('Dia', '');
         $filtroCobrador = $request->input('cobrador', 0);
+        $filtroVendedor = $request->input('vendedor', 0);
         $buscar         = trim((string) $request->input('buscar', ''));
 
         $query = DB::table('ventas as v')
@@ -51,16 +75,34 @@ class AbonoController extends Controller
             ->whereNotIn('v.status', ['Pagado', 'Eliminar', 'Devolucion', 'Recogido'])
             ->where('v.saldo_restante', '>', 0);
 
-        // Filtro por Rol (Si no es Admin, solo ve sus cobros asignados)
-        if ($tipoSeccion != 0) {
-            $query->where(function ($q) use ($user) {
-                $q->where('v.cobrador_id', (string) $user->id);
+        // Restricción obligatoria por rol cuando NO es Administrador
+        if (!$esAdmin) {
+            $query->where(function ($q) use ($user, $esVendedor, $esCobrador) {
+                $idsUsuario = [(string) $user->id];
                 if (!empty($user->user_id_legacy)) {
-                    $q->orWhere('v.cobrador_id', (string) $user->user_id_legacy);
+                    $idsUsuario[] = (string) $user->user_id_legacy;
+                }
+
+                if ($esVendedor && !$esCobrador) {
+                    // Solo vendedor: únicamente ventas que él realizó
+                    $q->whereIn('v.vendedor_id', $idsUsuario);
+                } elseif ($esCobrador && !$esVendedor) {
+                    // Solo cobrador: únicamente cuentas asignadas a él
+                    $q->whereIn('v.cobrador_id', $idsUsuario);
+                } else {
+                    // Rol mixto (vendedor y cobrador) o rol personalizado: ve las que vendió o las que cobra
+                    $q->whereIn('v.cobrador_id', $idsUsuario)
+                      ->orWhereIn('v.vendedor_id', $idsUsuario);
                 }
             });
-        } elseif (!empty($filtroCobrador) && $filtroCobrador != '0' && $filtroCobrador != 'Todos') {
-            $query->where('v.cobrador_id', (string) $filtroCobrador);
+        } else {
+            // Filtros opcionales para el Administrador
+            if (!empty($filtroCobrador) && $filtroCobrador != '0' && $filtroCobrador != 'Todos') {
+                $query->where('v.cobrador_id', (string) $filtroCobrador);
+            }
+            if (!empty($filtroVendedor) && $filtroVendedor != '0' && $filtroVendedor != 'Todos') {
+                $query->where('v.vendedor_id', (string) $filtroVendedor);
+            }
         }
 
         // Filtro por Día de la Semana
@@ -78,22 +120,25 @@ class AbonoController extends Controller
             });
         }
 
-        // Paginación de 30 registros por página para carga instantánea en móvil/4G
         $ventas = $query->orderBy('v.fecha_venta', 'asc')->get();
 
-        // Consultar cobradores activos como objetos stdClass
+        // Usuarios activos para los selectores de filtro (solo visibles para Admin)
         $cobradores = DB::table('users')
             ->select('id', DB::raw("COALESCE(user_id_legacy, id) as user_id_legacy"), 'username')
             ->where('is_active', 1)
             ->orderBy('username')
             ->get();
 
+        $vendedores = $cobradores;
+
         return view('abonos.index', compact(
             'ventas',
             'cobradores',
+            'vendedores',
             'tipoAbono',
             'dia',
             'filtroCobrador',
+            'filtroVendedor',
             'tipoSeccion',
             'buscar'
         ));
@@ -121,7 +166,34 @@ class AbonoController extends Controller
         }
 
         if (!$venta) {
-            return redirect()->route('abonos.index')->with('error', 'No se encontró la venta especificada.');
+            if (!$user->isAdmin()) {
+                $idsUsuario = [(string) $user->id];
+                if (!empty($user->user_id_legacy)) {
+                    $idsUsuario[] = (string) $user->user_id_legacy;
+                }
+
+                $esVendedor = method_exists($user, 'hasRole')
+                    ? ($user->hasRole('vendedor') || $user->hasRole('Vendedor'))
+                    : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'vendedor') !== false);
+
+                $esCobrador = method_exists($user, 'hasRole')
+                    ? ($user->hasRole('cobrador') || $user->hasRole('Cobrador'))
+                    : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'cobrador') !== false);
+
+                $permitido = false;
+                if ($esVendedor && !$esCobrador) {
+                    $permitido = in_array((string) $venta->vendedor_id, $idsUsuario, true);
+                } elseif ($esCobrador && !$esVendedor) {
+                    $permitido = in_array((string) $venta->cobrador_id, $idsUsuario, true);
+                } else {
+                    $permitido = in_array((string) $venta->cobrador_id, $idsUsuario, true)
+                            || in_array((string) $venta->vendedor_id, $idsUsuario, true);
+                }
+
+                if (!$permitido) {
+                    return redirect()->route('abonos.index')->with('error', 'No tienes permiso para consultar esta cuenta.');
+                }
+            }        
         }
 
         $clienteDB = null;
@@ -208,7 +280,7 @@ class AbonoController extends Controller
             ->get();
 
         $detallesArticulos = DB::table('venta_detalles as vd')
-            ->select('vd.id', 'vd.nombre_articulo', 'vd.numero_serie', 'vd.precio_unitario', 'vd.cantidad', 'a.modelo')
+            ->select('vd.id', 'vd.articulo_id', 'vd.nombre_articulo', 'vd.numero_serie', 'vd.precio_unitario', 'vd.cantidad', 'a.modelo')
             ->leftJoin('articulos as a', 'vd.articulo_id', '=', 'a.id')
             ->where('vd.venta_id', $venta->id)
             ->distinct()
@@ -237,10 +309,15 @@ class AbonoController extends Controller
         $horaAbonoStr  = $ultimoAbono->a_hora ?? ($ultimoAbono->a_fecha ?? now()->format('Y-m-d H:i:s'));
         $quienAtendio  = $ultimoAbono->nombre_cobrador ?? $cobradorAsignado;
 
+        $direccionSucursal = "Carretera salida a Morelia Cutzeo, frente a la gasolinera (cerca del cuartel militar)\n"
+            . "Huetamo, Mich.\n"
+            . "Tel. 435 103 31 52\n";
+
         if ($aux4 <= 0 || $venta->status === 'Pagado') {
             $fechaLiq = $fechaUltimoAb ?? $fechaHoyStr;
             $textoTicket = "✨ VENTA LIQUIDADA ✨\n"
-                . "MUEBLES Hernandez\n"
+                . "MUEBLES HERNANDEZ\n"
+                . $direccionSucursal
                 . "---------------------------\n"
                 . "Cuenta: #{$folioCuenta}\n"
                 . "Cliente: {$nombreCliente}\n"
@@ -256,11 +333,9 @@ class AbonoController extends Controller
 
             $urlWhatsapp = "https://api.whatsapp.com/send?phone={$telWa}&text=" . rawurlencode($textoTicket);
         } elseif ($abonoHoy) {
-            $textoTicket = "MUEBLES Hernandez\n"
+            $textoTicket = "MUEBLES HERNANDEZ\n"
                 . "Venta: {$folioCuenta}\n"
-                . "Calle Revolución N°104\n"
-                . "Col. Heberto Castillo\n"
-                . "Cd. Altamirano Gro.\n"
+                . $direccionSucursal
                 . "Fecha y Hora: {$horaAbonoStr}\n"
                 . "Atendio: {$quienAtendio}\n"
                 . "Cliente: {$nombreCliente}\n"
@@ -502,12 +577,13 @@ class AbonoController extends Controller
     public function buscarVentasAjax(Request $request)
     {
         $term = trim($request->input('q', ''));
+        $user = auth()->user();
 
         if (empty($term)) {
             return response()->json([]);
         }
 
-        $resultados = DB::table('ventas as v')
+        $query = DB::table('ventas as v')
             ->select(
                 'v.id as venta_uuid',
                 'v.folio',
@@ -529,11 +605,35 @@ class AbonoController extends Controller
                 $q->where('c.nombre', 'LIKE', "%{$term}%")
                   ->orWhere('v.folio', 'LIKE', "%{$term}%")
                   ->orWhere('v.venta_id_legacy', 'LIKE', "%{$term}%");
-            })
-            ->limit(10)
-            ->get();
+            });
 
-        return response()->json($resultados);
+        if (!$user->isAdmin()) {
+            $idsUsuario = [(string) $user->id];
+            if (!empty($user->user_id_legacy)) {
+                $idsUsuario[] = (string) $user->user_id_legacy;
+            }
+
+            $esVendedor = method_exists($user, 'hasRole')
+                ? ($user->hasRole('vendedor') || $user->hasRole('Vendedor'))
+                : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'vendedor') !== false);
+
+            $esCobrador = method_exists($user, 'hasRole')
+                ? ($user->hasRole('cobrador') || $user->hasRole('Cobrador'))
+                : (stripos((string) ($user->role_name ?? $user->role ?? ''), 'cobrador') !== false);
+
+            $query->where(function ($q) use ($idsUsuario, $esVendedor, $esCobrador) {
+                if ($esVendedor && !$esCobrador) {
+                    $q->whereIn('v.vendedor_id', $idsUsuario);
+                } elseif ($esCobrador && !$esVendedor) {
+                    $q->whereIn('v.cobrador_id', $idsUsuario);
+                } else {
+                    $q->whereIn('v.cobrador_id', $idsUsuario)
+                      ->orWhereIn('v.vendedor_id', $idsUsuario);
+                }
+            });
+        }
+
+        return response()->json($query->limit(10)->get());
     }
 
     public function fijarGps(Request $request)

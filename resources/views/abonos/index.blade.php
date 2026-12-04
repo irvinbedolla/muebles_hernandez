@@ -28,20 +28,21 @@
                 <p class="text-muted small mb-0">Total Encontrado: <span class="badge bg-primary bg-opacity-10 text-primary fw-bold">{{ count($ventas) }} Ventas</span></p>
             </div>
             <div class="col-md-8">
-                <div class="row g-2 justify-content-end">
-                    <div class="col-sm-5 col-md-4">
+                <form action="{{ route('abonos.index') }}" method="GET" class="row g-2 justify-content-end align-items-end">
+                    <input type="hidden" name="tipo" value="{{ $tipoAbono }}">
+
+                    <div class="col-12 col-sm-6 {{ $tipoSeccion == 0 ? 'col-md-3' : 'col-md-5' }}">
                         <div class="input-group input-group-sm shadow-sm rounded-3">
                             <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-search"></i></span>
                             <input type="text" id="buscadorGeneralInput" class="form-control border-start-0" placeholder="Filtrar en tabla...">
                         </div>
                     </div>
-                    
-                    <div class="col-sm-3 col-md-4">
-                        <form action="{{ route('abonos.index') }}" method="GET" class="d-flex gap-1">
-                            <input type="hidden" name="tipo" value="{{ $tipoAbono }}">
-                            <select name="Dia" class="form-select form-select-sm shadow-sm" required>
-                                <option value="">Cambiar Día</option>
-                                <option value="Todos" {{ $dia == 'Todos' ? 'selected' : '' }}>Todos</option>
+
+                    <div class="col-6 col-sm-6 {{ $tipoSeccion == 0 ? 'col-md-3' : 'col-md-4' }}">
+                        <div class="d-flex gap-1">
+                            <select name="Dia" class="form-select form-select-sm shadow-sm" onchange="this.form.submit()">
+                                <option value="">Día de Cobro</option>
+                                <option value="Todos" {{ $dia == 'Todos' ? 'selected' : '' }}>Todos los Días</option>
                                 <option value="Lunes" {{ $dia == 'Lunes' ? 'selected' : '' }}>Lunes</option>
                                 <option value="Martes" {{ $dia == 'Martes' ? 'selected' : '' }}>Martes</option>
                                 <option value="Miercoles" {{ $dia == 'Miercoles' ? 'selected' : '' }}>Miércoles</option>
@@ -50,29 +51,34 @@
                                 <option value="Sabado" {{ $dia == 'Sabado' ? 'selected' : '' }}>Sábado</option>
                                 <option value="Domingo" {{ $dia == 'Domingo' ? 'selected' : '' }}>Domingo</option>
                             </select>
-                            <button class="btn btn-sm btn-primary shadow-sm px-2" type="submit"><i class="bi bi-funnel"></i></button>
-                        </form>
+                            <button class="btn btn-sm btn-primary shadow-sm px-2" type="submit" title="Filtrar"><i class="bi bi-funnel"></i></button>
+                        </div>
                     </div>
 
                     @if($tipoSeccion == 0)
-                        <div class="col-sm-4 col-md-4">
-                            <form action="{{ route('abonos.index') }}" method="GET" class="d-flex gap-1">
-                                <input type="hidden" name="tipo" value="{{ $tipoAbono }}">
-                                <input type="hidden" name="Dia" value="{{ $dia }}">
-                                <select name="cobrador" class="form-select form-select-sm shadow-sm" required>
-                                    <option value="">Filtrar Cobrador</option>
-                                    <option value="Todos" {{ $filtroCobrador == 0 ? 'selected' : '' }}>Ver Todos</option>
-                                    @foreach($cobradores as $c)
-                                        <option value="{{ $c->id }}" {{ $filtroCobrador == $c->id ? 'selected' : '' }}>
-                                            {{ $c->username }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                <button class="btn btn-sm btn-dark shadow-sm text-nowrap px-2" type="submit">Filtrar</button>
-                            </form>
+                        <div class="col-6 col-sm-6 col-md-3">
+                            <select name="cobrador" class="form-select form-select-sm shadow-sm" onchange="this.form.submit()">
+                                <option value="0">Todos los Cobradores</option>
+                                @foreach($cobradores as $cob)
+                                    <option value="{{ $cob->id }}" {{ (string)$filtroCobrador === (string)$cob->id ? 'selected' : '' }}>
+                                        Cob: {{ strtoupper($cob->username) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-6 col-sm-6 col-md-3">
+                            <select name="vendedor" class="form-select form-select-sm shadow-sm" onchange="this.form.submit()">
+                                <option value="0">Todos los Vendedores</option>
+                                @foreach($vendedores as $ven)
+                                    <option value="{{ $ven->id }}" {{ (string)$filtroVendedor === (string)$ven->id ? 'selected' : '' }}>
+                                        Ven: {{ strtoupper($ven->username) }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                     @endif
-                </div>
+                </form>
             </div>
         </div>
     </div>
