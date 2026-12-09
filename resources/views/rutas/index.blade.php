@@ -41,7 +41,7 @@
                 <label class="form-label small fw-bold text-muted mb-1">Buscar Cliente / Folio</label>
                 <div class="input-group">
                     <span class="input-group-text bg-white border-2 border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" name="buscar" id="inputBuscarDinamico" class="form-control border-2 border-start-0 border-end-0 ps-0" placeholder="Escribe nombre, folio o calle..." value="{{ $buscar }}" autocomplete="off">
+                    <input type="text" name="buscar" id="inputBuscarDinamico" class="form-control border-2 border-start-0 border-end-0 ps-0" placeholder="Escribe nombre, folio, calle o señas..." value="{{ $buscar }}" autocomplete="off">
                     <button type="button" id="btnLimpiarTexto" class="btn bg-white border-2 border-start-0 text-muted {{ empty($buscar) ? 'd-none' : '' }}" title="Limpiar texto" onclick="limpiarBusquedaDinamica()">
                         <i class="bi bi-x-circle-fill"></i>
                     </button>
@@ -109,7 +109,6 @@
             </span>
         </a>
 
-        <!-- Pestañas Hoy, Mañana y siguientes días -->
         <!-- Pestañas de los próximos 7 días con fecha -->
         @php
             $diasNombres = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -183,8 +182,9 @@
             @php
                 $folioMostrar = $cta->venta_id_legacy ?? $cta->folio ?? 'S/F';
                 $atraso = (int) $cta->dias_atraso;
+                $referenciasCliente = $cta->cliente_referencias ?? $cta->referencias ?? '';
                 $textoBusqueda = mb_strtolower(
-                    trim(($cta->cliente_nombre ?? '') . ' ' . $folioMostrar . ' ' . ($cta->folio ?? '') . ' ' . ($cta->calle ?? '') . ' ' . ($cta->colonia ?? '') . ' ' . ($cta->cliente_telefono ?? '')),
+                    trim(($cta->cliente_nombre ?? '') . ' ' . $folioMostrar . ' ' . ($cta->folio ?? '') . ' ' . ($cta->calle ?? '') . ' ' . ($cta->colonia ?? '') . ' ' . $referenciasCliente . ' ' . ($cta->cliente_telefono ?? '')),
                     'UTF-8'
                 );
             @endphp
@@ -229,6 +229,15 @@
                             <i class="bi bi-geo-alt text-danger me-1"></i>
                             {{ $cta->calle ?: 'Sin calle' }}{{ $cta->colonia ? ', Col. ' . $cta->colonia : '' }}
                         </p>
+
+                        @if(!empty($referenciasCliente))
+                            <div class="mb-2">
+                                <span class="badge text-dark border text-wrap text-start px-2 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
+                                    <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>
+                                    <strong>Señas:</strong> {{ $referenciasCliente }}
+                                </span>
+                            </div>
+                        @endif
 
                         @if(!empty($cta->cliente_telefono))
                             <p class="small mb-2">
@@ -276,7 +285,7 @@
 
                         <button type="button"
                                 class="btn btn-outline-warning text-dark btn-sm rounded-3 fw-bold px-3 py-2"
-                                onclick="abrirModalReagendar('{{ $cta->id }}', '{{ addslashes($cta->cliente_nombre) }}', '{{ $folioMostrar }}')">
+                                onclick="abrirModalReagendar('{{ $cta->id }}', '{{ addslashes($cta->cliente_nombre) }}', '{{ $folioMostrar }}', '{{ addslashes($referenciasCliente) }}')">
                             <i class="bi bi-calendar-plus me-1"></i> Reagendar
                         </button>
 
@@ -325,9 +334,16 @@
             <form id="formReagendar" method="POST">
                 @csrf
                 <div class="modal-body p-4">
-                    <p class="small text-muted mb-3">
+                    <p class="small text-muted mb-2">
                         Cliente: <strong id="reagendar_cliente" class="text-dark"></strong> (Vta #<span id="reagendar_folio"></span>)
                     </p>
+
+                    <div id="contenedor_reagendar_referencias" class="mb-3" style="display: none;">
+                        <span class="badge text-dark border text-wrap text-start px-2 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
+                            <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>
+                            <strong>Señas:</strong> <span id="reagendar_referencias"></span>
+                        </span>
+                    </div>
 
                     <label class="form-label small fw-bold text-muted">Atajos rápidos:</label>
                     <div class="d-flex gap-2 flex-wrap mb-3">
@@ -521,10 +537,23 @@
         }
     });
 
-    function abrirModalReagendar(ventaId, clienteNombre, folio) {
+    function abrirModalReagendar(ventaId, clienteNombre, folio, referencias = '') {
         document.getElementById('formReagendar').action = `{{ url('rutas') }}/${ventaId}/reagendar`;
         document.getElementById('reagendar_cliente').innerText = clienteNombre;
         document.getElementById('reagendar_folio').innerText = folio;
+
+        const contRef = document.getElementById('contenedor_reagendar_referencias');
+        const txtRef  = document.getElementById('reagendar_referencias');
+        if (contRef && txtRef) {
+            if (referencias && referencias.trim() !== '') {
+                txtRef.innerText = referencias;
+                contRef.style.display = 'block';
+            } else {
+                txtRef.innerText = '';
+                contRef.style.display = 'none';
+            }
+        }
+
         setFechaReagendo(1);
         new bootstrap.Modal(document.getElementById('modalReagendar')).show();
     }

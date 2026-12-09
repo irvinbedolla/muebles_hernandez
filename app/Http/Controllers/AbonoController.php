@@ -214,7 +214,8 @@ class AbonoController extends Controller
             'nombre'   => $clienteDB->nombre ?? 'Cliente General',
             'colonia'  => $clienteDB->colonia ?? '',
             'ciudad'   => $clienteDB->ciudad ?? '',
-            'telefono' => $clienteDB->telefono ?? ''
+            'telefono' => $clienteDB->telefono ?? '',
+            'referencias' => $clienteDB->referencias ?? '',
         ];
 
         $historialRaw = DB::table('abonos as a')
@@ -592,7 +593,8 @@ class AbonoController extends Controller
                 'v.status',
                 'c.nombre as cliente_nombre',
                 'c.ciudad as cliente_ciudad',
-                'c.colonia as cliente_colonia'
+                'c.colonia as cliente_colonia',
+                'c.referencias as cliente_referencias'
             )
             ->leftJoin('clientes as c', function($join) {
                 $join->on('v.cliente_id', '=', 'c.id');

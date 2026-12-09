@@ -75,6 +75,7 @@ class RutaCobroController extends Controller
                 'c.latitud',
                 'c.longitud',
                 'u.username as cobrador_nombre',
+                'c.referencias as cliente_referencias',
                 DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso")
             )
             ->leftJoin('clientes as c', 'v.cliente_id', '=', 'c.id')
@@ -328,6 +329,7 @@ class RutaCobroController extends Controller
                 'c.ubicacion',
                 'c.latitud',
                 'c.longitud',
+                'c.referencias as cliente_referencias',
                 DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso")
             )
             ->leftJoin('clientes as c', 'v.cliente_id', '=', 'c.id')

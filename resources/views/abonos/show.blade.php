@@ -783,11 +783,16 @@
                                     window.location.href = `{{ url('/abonos') }}/${targetId}`;
                                 };
 
+                                const refHtml = item.cliente_referencias
+                                    ? `<small class="d-block mt-1"><span class="badge text-dark border text-wrap text-start" style="background-color: #F7F3E8; border-color: #8E5B32 !important;"><i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>Señas: ${item.cliente_referencias}</span></small>`
+                                    : '';
+
                                 option.innerHTML = `
                                     <div class="d-flex justify-content-between align-items-center">
                                         <div>
                                             <strong class="text-dark d-block text-uppercase">${item.cliente_nombre || 'Sin Nombre'}</strong>
                                             <small class="text-muted"><i class="bi bi-geo-alt me-1 text-danger"></i>${direccion}</small>
+                                            ${refHtml}
                                         </div>
                                         <div class="text-end">
                                             <span class="badge bg-light text-dark border mb-1 fw-bold">Folio #${folioStr}</span>

@@ -34,7 +34,7 @@
     <div class="mb-3">
         <div class="input-group shadow-sm rounded-4 overflow-hidden">
             <span class="input-group-text bg-white border-0 text-muted"><i class="bi bi-search"></i></span>
-            <input type="text" id="input_buscar_ruta_movil" class="form-control border-0 py-2" placeholder="Buscar cliente, folio o colonia..." onkeyup="filtrarTarjetasMovil()">
+            <input type="text" id="input_buscar_ruta_movil" class="form-control border-0 py-2" placeholder="Buscar cliente, folio, colonia o señas..." onkeyup="filtrarTarjetasMovil()">
         </div>
     </div>
 
@@ -86,6 +86,14 @@
                 <div class="p-3 bg-light rounded-3 mb-3 border">
                     <small class="text-muted fw-bold d-block">CLIENTE:</small>
                     <strong class="text-dark d-block text-truncate" id="lbl_modal_cliente">---</strong>
+
+                    <!-- Pistas / Señas del Domicilio -->
+                    <div id="contenedor_modal_referencias" class="mt-2 pt-2 border-top" style="display: none;">
+                        <span class="badge text-dark border text-wrap text-start px-2 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
+                            <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>
+                            <strong>Señas:</strong> <span id="lbl_modal_referencias"></span>
+                        </span>
+                    </div>
                 </div>
 
                 <div class="mb-3">
@@ -160,7 +168,7 @@
         }
     }
 
-    const request = indexedDB.open("MueblesHernandezCobrosDB", 4);
+    const request = indexedDB.open("MueblesHernandezCobrosDB", 5);
 
     request.onupgradeneeded = function(e) {
         db = e.target.result;
@@ -251,8 +259,10 @@
                 }
 
                 const folio = cta.venta_id_legacy || cta.folio || 'S/F';
-                const nombreSeguro = (cta.cliente_nombre || 'Cliente').replace(/'/g, "\\'");
-                const searchData = `${cta.cliente_nombre || ''} ${folio} ${cta.colonia || ''} ${cta.calle || ''}`.toLowerCase();
+                const referenciasStr = (cta.cliente_referencias || cta.referencias || '').trim();
+                const nombreSeguro = (cta.cliente_nombre || 'Cliente').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+                const referenciasSeguras = referenciasStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+                const searchData = `${cta.cliente_nombre || ''} ${folio} ${cta.colonia || ''} ${cta.calle || ''} ${referenciasStr}`.toLowerCase();
 
                 const htmlCard = `
                     <div class="col-12 tarjeta-ruta-movil" id="card_venta_${cta.venta_id}" data-search="${searchData}">
@@ -271,6 +281,15 @@
                                 <i class="bi bi-geo-alt-fill text-danger me-1"></i> ${cta.calle || ''}${cta.colonia ? ', Col. ' + cta.colonia : ''}
                             </div>
 
+                            ${referenciasStr ? `
+                                <div class="mb-2">
+                                    <span class="badge text-dark border text-wrap text-start px-2 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
+                                        <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>
+                                        <strong>Señas:</strong> ${referenciasStr}
+                                    </span>
+                                </div>
+                            ` : ''}
+
                             ${cta.nota_cobranza ? `<div class="alert alert-warning py-1 px-2 small mb-2 rounded-3"><i class="bi bi-chat-left-text me-1"></i>${cta.nota_cobranza}</div>` : ''}
 
                             <div class="p-2 bg-light rounded-3 d-flex justify-content-between align-items-center mb-3">
@@ -285,7 +304,7 @@
                             </div>
 
                             <button type="button" class="btn ${estaCubierto ? 'btn-outline-secondary' : 'btn-success'} w-100 rounded-3 fw-bold py-2 shadow-sm"
-                                onclick="abrirModalRegistrarCobro('${cta.venta_id}', '${cta.cliente_id || ''}', '${nombreSeguro}', '${cta.saldo_restante}', '${cta.pago_cuota}')">
+                                onclick="abrirModalRegistrarCobro('${cta.venta_id}', '${cta.cliente_id || ''}', '${nombreSeguro}', '${cta.saldo_restante}', '${cta.pago_cuota}', '${referenciasSeguras}')">
                                 <i class="bi bi-cash-coin me-1"></i> ${estaCubierto ? 'Modificar Registro' : (puedeCobrar ? 'Registrar Cobro / Visita' : 'Registrar Visita')}
                             </button>
                         </div>
@@ -418,11 +437,24 @@
         };
     }
 
-    function abrirModalRegistrarCobro(ventaId, clienteId, nombreCliente, saldoRestante, montoSugerido) {
+    function abrirModalRegistrarCobro(ventaId, clienteId, nombreCliente, saldoRestante, montoSugerido, referencias = '') {
         ventaActiva = ventaId;
         clienteActivo = clienteId;
 
         document.getElementById('lbl_modal_cliente').innerText = nombreCliente;
+
+        const contRef = document.getElementById('contenedor_modal_referencias');
+        const lblRef  = document.getElementById('lbl_modal_referencias');
+        if (contRef && lblRef) {
+            if (referencias && referencias.trim() !== '') {
+                lblRef.innerText = referencias;
+                contRef.style.display = 'block';
+            } else {
+                lblRef.innerText = '';
+                contRef.style.display = 'none';
+            }
+        }
+
         const selectStatus = document.getElementById('modal_select_status');
         selectStatus.value = puedeCobrar ? 'Cobrado' : 'No_Encontrado';
 

@@ -140,7 +140,9 @@
             <thead class="table-light text-muted small">
                 <tr>
                     <th class="ps-4">Producto</th>
-                    <th class="text-nowrap">Costo Compra</th>
+                    @if(auth()->user()->tienePermiso('inventory.edit'))
+                        <th class="text-nowrap">Costo Compra</th>
+                    @endif
                     <th class="text-nowrap">Precio Contado</th>
                     <th class="text-nowrap">Precio Crédito Base</th>
                     <th class="text-center text-nowrap">
@@ -171,7 +173,9 @@
                             <strong class="text-dark d-block fs-6">{{ $art->nombre }}</strong>
                             <small class="text-muted">{{ $art->marca }} {{ $art->modelo ? '('.$art->modelo.')' : '' }} | Cod: {{ $art->barras ?? 'S/C' }}</small>
                         </td>
-                        <td class="text-muted text-nowrap">${{ number_format($art->pcompra, 2) }}</td>
+                        @if(auth()->user()->tienePermiso('inventory.edit'))
+                            <td class="text-muted text-nowrap">${{ number_format($art->pcompra, 2) }}</td>
+                        @endif
                         <td class="fw-bold text-success text-nowrap">${{ number_format($art->pcontado, 2) }}</td>
                         <td class="fw-bold text-primary text-nowrap">${{ number_format($art->pcredito, 2) }}</td>
                         
