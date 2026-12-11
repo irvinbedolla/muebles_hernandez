@@ -43,6 +43,7 @@ class RutaCobroController extends Controller
             $cobradores = DB::table('users')
                 ->select('id', 'username')
                 ->where('is_active', 1)
+                ->whereNull('deleted_at')
                 ->orderBy('username')
                 ->get();
         } else {

@@ -164,6 +164,26 @@
     </style>
 </head>
 <body>
+
+    @if(session()->has('impersonate_original_id'))
+        <div class="bg-dark text-white py-2 px-3 shadow-sm border-bottom border-warning" style="position: sticky; top: 0; z-index: 9999;">
+            <div class="container-fluid d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small">
+                    <i class="bi bi-eye-fill text-warning me-1"></i>
+                    Estás navegando en modo vista previa como:
+                    <strong class="text-warning text-uppercase">{{ auth()->user()->username ?? auth()->user()->name }}</strong>
+                </div>
+
+                <form action="{{ route('impersonate.leave') }}" method="POST" class="m-0">
+                    @csrf
+                    <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark rounded-3 px-3">
+                        <i class="bi bi-box-arrow-left me-1"></i> Regresar a mi cuenta Admin
+                    </button>
+                </form>
+            </div>
+        </div>
+    @endif
+
     <!-- OVERLAY OSCURO PARA CERRAR EL MENÚ EN MÓVILES AL HACER TAP FUERA -->
     <div id="sidebar_overlay" onclick="toggleSidebar()"></div>
 

@@ -61,6 +61,14 @@
                                     </button>
                                 </form>
                             @endif
+                            @if(auth()->id() !== $user->id && $user->is_active == 1 && !session()->has('impersonate_original_id'))
+                                <form action="{{ route('impersonate.start', $user->id) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-outline-dark btn-sm rounded-3 fw-bold" title="Ver sistema como este usuario">
+                                        <i class="bi bi-person-badge me-1"></i> Entrar como
+                                    </button>
+                                </form>
+                            @endif
                         </td>
                     </tr>
                 @empty

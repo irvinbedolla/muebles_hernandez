@@ -15,6 +15,7 @@ use App\Http\Controllers\VentaController;
 use App\Http\Controllers\VentaPdfController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use App\Http\Controllers\ImpersonateController;
 
 // Rutas Públicas (Login)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -28,6 +29,15 @@ Route::get('/ventas/{id}/pdf-boleta-pc/{detalleId}', [VentaPdfController::class,
 Route::get('/ventas/{id}/pdf-boleta-movil/{detalleId}', [VentaPdfController::class, 'boletaMovil'])->name('ventas.pdf.boleta_movil');
 
 Route::middleware(['auth'])->group(function () {
+
+    // 1. SIEMPRE PRIMERO la ruta fija 'leave' (fuera de middleware de admin)
+    Route::post('/impersonate/leave', [ImpersonateController::class, 'leave'])
+        ->name('impersonate.leave');
+
+    // 2. DESPUÉS la ruta dinámica con parámetro '{user}'
+    Route::post('/impersonate/{user}', [ImpersonateController::class, 'start'])
+        ->name('impersonate.start');
+
     Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::put('/profile/password', [AuthController::class, 'updatePassword'])->name('profile.password');

@@ -180,15 +180,18 @@
                         <td class="fw-bold text-primary text-nowrap">${{ number_format($art->pcredito, 2) }}</td>
                         
                         <!-- STOCK -->
+
                         <td class="text-center text-nowrap">
                             @if($esAdmin && !$usuarioSeleccionado)
                                 <div class="d-inline-flex align-items-center justify-content-center gap-1">
                                     <span class="badge {{ $stockAlmacen <= $art->stock_min ? 'bg-danger bg-opacity-10 text-danger' : 'bg-success bg-opacity-10 text-success' }} px-3 py-2 rounded-pill fw-bold">
                                         {{ $stockAlmacen }}
                                     </span>
-                                    <button type="button" class="btn btn-sm btn-light border rounded-circle shadow-sm" data-bs-toggle="modal" data-bs-target="#modalSurtir_{{ $art->id }}" title="Surtir Almacén">
-                                        <i class="bi bi-plus-lg text-success"></i>
-                                    </button>
+                                    @if(auth()->user()->tienePermiso('inventory.edit'))
+                                        <button type="button" class="btn btn-sm btn-light border rounded-circle shadow-sm" data-bs-toggle="modal" data-bs-target="#modalSurtir_{{ $art->id }}" title="Surtir Almacén">
+                                            <i class="bi bi-plus-lg text-success"></i>
+                                        </button>
+                                    @endif
                                 </div>
                             @else
                                 <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill fw-bold fs-6">
