@@ -32,23 +32,68 @@
 
     $plazoPromoInit      = $esEdicion ? ($ventaEditar->plazo_promocion_meses ?? '') : '';
     $mostrarTablaInit    = $esEdicion ? (bool)($ventaEditar->mostrar_tabla_ticket ?? true) : true;
-
 @endphp
 
-<div class="container-fluid px-0" style="max-width: 1200px;">
+<style>
+    .hover-card {
+        cursor: pointer;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .hover-card:active {
+        transform: scale(0.98);
+    }
+    .extra-small {
+        font-size: 0.74rem;
+    }
+    @media (max-width: 767.98px) {
+        .pos-mobile-padding {
+            padding-bottom: 95px !important;
+        }
+        .pos-sticky-footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 1030;
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(8px);
+            border-top: 1px solid #dee2e6;
+            box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+        }
+    }
+</style>
+
+<div class="container-fluid px-2 px-md-0 pos-mobile-padding" style="max-width: 1200px;">
 
     @if($esEdicion)
-        <div class="alert alert-warning border-warning rounded-4 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="alert alert-warning border-warning rounded-4 shadow-sm d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3 p-3">
             <div>
-                <i class="bi bi-pencil-square me-1"></i>
-                <strong>Modo Edición Activo (Venta #{{ $ventaEditar->folio }}):</strong> Puedes modificar artículos, cantidades, cliente o plan de pagos.
-                @if(($abonosPrevios ?? 0) > 0)
-                    <span class="badge bg-success ms-2">Abonos previos cobrados: ${{ number_format($abonosPrevios, 2) }}</span>
-                @endif
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span><i class="bi bi-pencil-square me-1"></i><strong>Modo Edición (Venta #{{ $ventaEditar->folio }})</strong></span>
+                    @if(($abonosPrevios ?? 0) > 0)
+                        <span class="badge bg-success">Abonos cobrados: ${{ number_format($abonosPrevios, 2) }}</span>
+                    @endif
+                </div>
+                <small class="text-dark d-block mt-1">Modifica artículos, cantidades, cliente o plan de pagos.</small>
             </div>
-            <a href="{{ route('ventas.index', ['filtro' => 'Pendiente']) }}" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold">
-                <i class="bi bi-arrow-left me-1"></i> Volver sin guardar
-            </a>
+
+            <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2">
+                <!-- CONTROL EXCLUSIVO DE EDICIÓN: CONSERVAR VS ACTUALIZAR PRECIOS -->
+                <div class="bg-white border border-warning rounded-3 rounded-sm-pill px-3 py-2 py-sm-1 d-flex align-items-center justify-content-between gap-2 shadow-sm">
+                    <div class="form-check form-switch m-0 w-100">
+                        <input class="form-check-input" type="checkbox" role="switch" id="chk_conservar_precios" name="conservar_precios" value="1" checked onchange="recalcularPreciosTabla()">
+                        <label class="form-check-label small fw-bold text-dark" for="chk_conservar_precios" id="lbl_modo_precios">
+                            <i class="bi bi-lock-fill text-success me-1"></i> Conservar precios de la venta
+                        </label>
+                    </div>
+                </div>
+
+                <a href="{{ route('ventas.index', ['filtro' => 'Pendiente']) }}" class="btn btn-sm btn-light border rounded-pill px-3 py-2 py-sm-1 fw-semibold text-center">
+                    <i class="bi bi-arrow-left me-1"></i> Volver sin guardar
+                </a>
+            </div>
         </div>
     @endif
     
@@ -59,46 +104,80 @@
         @endif
 
         <!-- CABECERA PRINCIPAL POS -->
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4 mb-3 mb-md-4">
             
-            <!-- TITULO Y ACCIONES -->
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <!-- TITULO Y ACCIONES (DESKTOP) -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mb-md-4">
                 <div class="d-flex align-items-center gap-2">
                     @if($esEdicion)
-                        <h4 class="fw-bold text-dark m-0"><i class="bi bi-pencil-square text-warning me-2"></i>Editando Venta</h4>
-                        <span class="badge bg-warning text-dark fs-6 px-3 py-2 rounded-pill">Folio #{{ $nuevoFolio }}</span>
+                        <h5 class="h4-md fw-bold text-dark m-0"><i class="bi bi-pencil-square text-warning me-1"></i>Editando Venta</h5>
+                        <span class="badge bg-warning text-dark fs-6 px-3 py-2 rounded-pill">#{{ $nuevoFolio }}</span>
                     @else
-                        <h4 class="fw-bold text-dark m-0"><i class="bi bi-cart3 text-primary me-2"></i>Módulo Punto de Venta</h4>
-                        <span class="badge bg-primary fs-6 px-3 py-2 rounded-pill">Folio #{{ $nuevoFolio }}</span>
+                        <h5 class="h4-md fw-bold text-dark m-0"><i class="bi bi-cart3 text-primary me-1"></i>Punto de Venta</h5>
+                        <span class="badge bg-primary fs-6 px-3 py-2 rounded-pill">#{{ $nuevoFolio }}</span>
                     @endif
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 w-100 w-md-auto justify-content-end">
                     @if($esEdicion)
                         @if($puedeEliminarVenta)
-                            <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-semibold" onclick="cancelarYEliminarVentaEdicion()">
-                                <i class="bi bi-trash3 me-1"></i> Cancelar y Eliminar Venta
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-md-normal rounded-pill px-3 fw-semibold flex-fill flex-md-grow-0" onclick="cancelarYEliminarVentaEdicion()">
+                                <i class="bi bi-trash3 me-1"></i> Eliminar Venta
                             </button>
                         @endif
-                        <button type="button" id="btn_finalizar" class="btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm" onclick="prepararResumenVenta()">
+                        <button type="button" id="btn_finalizar" class="btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block" onclick="prepararResumenVenta()">
                             <i class="bi bi-check2-circle me-1"></i> Guardar Cambios
                         </button>
                     @else
-                        <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-semibold" onclick="resetearVenta()">
-                            <i class="bi bi-x-circle me-1"></i> Cancelar Venta
+                        <button type="button" class="btn btn-outline-danger btn-sm btn-md-normal rounded-pill px-3 fw-semibold flex-fill flex-md-grow-0" onclick="resetearVenta()">
+                            <i class="bi bi-x-circle me-1"></i> Limpiar
                         </button>
-                        <button type="button" id="btn_finalizar" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" onclick="prepararResumenVenta()">
+                        <button type="button" id="btn_finalizar" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block" onclick="prepararResumenVenta()">
                             <i class="bi bi-check2-circle me-1"></i> Finalizar Venta Crédito
                         </button>
                     @endif
                 </div>
             </div>
 
-            <!-- GRILLA DE PARÁMETROS CONFIGURABLES -->
-            <div class="row g-3">
+            <!-- BOTONES DE ACCIÓN RÁPIDA EN MÓVIL (CLIENTE + CATÁLOGO) -->
+            <div class="row g-2 mb-3">
+                <!-- CLIENTE -->
+                <div class="col-12 col-md-6">
+                    <div class="p-3 p-md-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalBuscarCliente">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted fw-bold extra-small">Cliente (*)</small>
+                            <span class="badge bg-white text-primary border extra-small">Tocar para elegir</span>
+                        </div>
+                        <input type="hidden" id="input_cliente_id" name="cliente_id" value="{{ $clienteIdInit }}" required>
+                        <span class="fw-bold {{ $clienteIdInit ? 'text-dark' : 'text-danger' }} d-block text-truncate mt-1 fs-6" id="lbl_cliente_nombre">
+                            @if($clienteIdInit)
+                                <i class="bi bi-person-check-fill text-success me-1"></i> {{ $clienteNombreInit }}
+                            @else
+                                <i class="bi bi-person-plus-fill me-1"></i> Seleccionar Cliente...
+                            @endif
+                        </span>
+                    </div>
+                </div>
+
+                <!-- CATÁLOGO -->
+                <div class="col-12 col-md-6">
+                    <div class="p-3 p-md-2 border border-primary border-opacity-25 rounded-3 bg-primary bg-opacity-10 hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalCatalogo">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-primary fw-bold extra-small">Catálogo de Productos</small>
+                            <span class="badge bg-primary text-white extra-small">+ Agregar</span>
+                        </div>
+                        <span class="fw-bold text-primary d-block mt-1 fs-6">
+                            <i class="bi bi-box-seam-fill me-1"></i> Ver Productos (<span id="lbl_cant_articulos">{{ count($articulosEnStock) }}</span>)
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GRILLA DE PARÁMETROS CONFIGURABLES (2 COLUMNAS EN MÓVIL) -->
+            <div class="row g-2 g-md-3">
                 
                 <!-- 1. VENDEDOR -->
-                <div class="col-12 col-md-3">
-                    <div class="p-2 border rounded-3 bg-light {{ $esAdminPOS ? 'hover-card' : '' }}" {{ $esAdminPOS ? 'data-bs-toggle=modal data-bs-target=#modalVendedor' : '' }}>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded-3 bg-light h-100 {{ $esAdminPOS ? 'hover-card' : '' }}" {{ $esAdminPOS ? 'data-bs-toggle=modal data-bs-target=#modalVendedor' : '' }}>
                         <small class="text-muted fw-bold d-block extra-small">
                             Vendedor {!! $esAdminPOS ? '<i class="bi bi-pencil-fill text-primary ms-1"></i>' : '' !!}
                         </small>
@@ -111,7 +190,7 @@
 
                 <!-- 2. TIPO VENTA -->
                 <div class="col-6 col-md-2">
-                    <div class="p-2 border rounded-3 bg-light hover-card" data-bs-toggle="modal" data-bs-target="#modalTipoVenta">
+                    <div class="p-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalTipoVenta">
                         <small class="text-muted fw-bold d-block extra-small">Tipo Venta <i class="bi bi-pencil-fill text-primary ms-1"></i></small>
                         <input type="hidden" id="tipo_venta" name="tipo_venta" value="{{ $tipoVentaInit }}">
                         <span class="fw-bold text-primary d-block mt-1" id="lbl_tipo_venta">{{ $tipoVentaLabelInit }}</span>
@@ -120,7 +199,7 @@
 
                 <!-- 3. FECHA VENTA -->
                 <div class="col-6 col-md-2">
-                    <div class="p-2 border rounded-3 bg-light {{ $puedeCambiarFecha ? 'hover-card' : '' }}" {{ $puedeCambiarFecha ? 'data-bs-toggle=modal data-bs-target=#modalFechaVenta' : '' }}>
+                    <div class="p-2 border rounded-3 bg-light h-100 {{ $puedeCambiarFecha ? 'hover-card' : '' }}" {{ $puedeCambiarFecha ? 'data-bs-toggle=modal data-bs-target=#modalFechaVenta' : '' }}>
                         <small class="text-muted fw-bold d-block extra-small">
                             Fecha Venta {!! $puedeCambiarFecha ? '<i class="bi bi-pencil-fill text-primary ms-1"></i>' : '<i class="bi bi-lock-fill text-secondary ms-1"></i>' !!}
                         </small>
@@ -130,8 +209,8 @@
                 </div>
 
                 <!-- 4. FORMA PAGO -->
-                <div class="col-6 col-md-2">
-                    <div class="p-2 border rounded-3 bg-light hover-card" data-bs-toggle="modal" data-bs-target="#modalFormaPago">
+                <div class="col-6 col-md-3">
+                    <div class="p-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalFormaPago">
                         <small class="text-muted fw-bold d-block extra-small">Forma Pago <i class="bi bi-pencil-fill text-primary ms-1"></i></small>
                         <input type="hidden" id="input_forma_pago" name="forma_pago" value="{{ $formaPagoInit }}">
                         <span class="fw-semibold text-dark d-block mt-1" id="lbl_forma_pago">{{ $formaPagoLabelInit }}</span>
@@ -139,43 +218,18 @@
                 </div>
 
                 <!-- 5. ANTICIPO -->
-                <div class="col-6 col-md-1">
-                    <div class="p-2 border rounded-3 bg-light hover-card" data-bs-toggle="modal" data-bs-target="#modalAnticipo">
-                        <small class="text-muted fw-bold d-block extra-small">Anticipo</small>
+                <div class="col-6 col-md-2">
+                    <div class="p-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalAnticipo">
+                        <small class="text-muted fw-bold d-block extra-small">Anticipo <i class="bi bi-pencil-fill text-success ms-1"></i></small>
                         <input type="hidden" id="anticipo" name="anticipo" value="{{ $anticipoInit }}">
                         <span class="fw-bold text-success d-block mt-1" id="lbl_anticipo">${{ $anticipoInit > 0 ? number_format($anticipoInit, 2) : '0' }}</span>
                     </div>
                 </div>
 
-                <!-- 6. CLIENTE -->
-                <div class="col-12 col-md-2">
-                    <div class="p-2 border rounded-3 bg-light hover-card" data-bs-toggle="modal" data-bs-target="#modalBuscarCliente">
-                        <small class="text-muted fw-bold d-block extra-small">Cliente (*)</small>
-                        <input type="hidden" id="input_cliente_id" name="cliente_id" value="{{ $clienteIdInit }}" required>
-                        <span class="fw-bold {{ $clienteIdInit ? 'text-dark' : 'text-danger' }} d-block text-truncate mt-1" id="lbl_cliente_nombre">
-                            @if($clienteIdInit)
-                                <i class="bi bi-person-check-fill text-success me-1"></i> {{ $clienteNombreInit }}
-                            @else
-                                <i class="bi bi-person-plus-fill me-1"></i> Seleccionar...
-                            @endif
-                        </span>
-                    </div>
-                </div>
-
-                <!-- 7. CATÁLOGOS -->
-                <div class="col-12 col-md-2">
-                    <div class="p-2 border rounded-3 bg-light hover-card" data-bs-toggle="modal" data-bs-target="#modalCatalogo">
-                        <small class="text-muted fw-bold d-block extra-small">Catálogo</small>
-                        <span class="fw-bold text-primary d-block mt-1">
-                            <i class="bi bi-box-seam-fill me-1"></i> Ver Productos (<span id="lbl_cant_articulos">{{ count($articulosEnStock) }}</span>)
-                        </span>
-                    </div>
-                </div>
-
-                <!-- 8. COBRADOR -->
-                <div class="col-6 col-md-2 campo-credito">
-                    <div class="p-2 border rounded-3 bg-light border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalBuscarCobrador">
-                        <small class="text-muted fw-bold d-block extra-small">Cobrador Asignado</small>
+                <!-- 6. COBRADOR -->
+                <div class="col-6 col-md-3 campo-credito">
+                    <div class="p-2 border rounded-3 bg-light border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalBuscarCobrador">
+                        <small class="text-muted fw-bold d-block extra-small">Cobrador</small>
                         <input type="hidden" id="input_cobrador_id" name="cobrador_id" value="{{ $cobradorIdInit }}">
                         <span class="fw-bold {{ $cobradorIdInit ? 'text-dark' : 'text-danger' }} d-block text-truncate mt-1" id="lbl_cobrador_nombre">
                             @if($cobradorIdInit)
@@ -187,46 +241,46 @@
                     </div>
                 </div>
 
-                <!-- 9. FRECUENCIA -->
-                <div class="col-6 col-md-2 campo-credito">
-                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalFrecuencia">
+                <!-- 7. FRECUENCIA -->
+                <div class="col-6 col-md-3 campo-credito">
+                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalFrecuencia">
                         <small class="text-muted fw-bold d-block extra-small">Frecuencia</small>
                         <input type="hidden" id="frecuencia_nombre" name="frecuencia_nombre" value="{{ $frecuenciaInit }}">
                         <span class="fw-bold text-dark d-block mt-1" id="lbl_frecuencia">{{ $frecuenciaInit }}</span>
                     </div>
                 </div>
 
-                <!-- 10. PAGOS -->
-                <div class="col-6 col-md-1 campo-credito">
-                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalPagos">
+                <!-- 8. PAGOS (MESES) -->
+                <div class="col-4 col-md-2 campo-credito">
+                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalPagos">
                         <small class="text-muted fw-bold d-block extra-small">Meses</small>
                         <input type="hidden" id="num_pagos" name="num_pagos" value="{{ $numPagosInit }}">
                         <span class="fw-bold text-dark d-block text-center mt-1" id="lbl_num_pagos">{{ $numPagosInit }}</span>
                     </div>
                 </div>
 
-                <!-- 11. 1ER PAGO -->
-                <div class="col-6 col-md-2 campo-credito">
-                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalPrimerPago">
+                <!-- 9. 1ER PAGO -->
+                <div class="col-4 col-md-2 campo-credito">
+                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalPrimerPago">
                         <small class="text-muted fw-bold d-block extra-small">1er Pago</small>
                         <input type="hidden" id="input_fecha_primer_pago" name="fecha_primer_pago" value="{{ $primerPagoInit }}">
-                        <span class="fw-bold text-dark d-block mt-1" id="lbl_fecha_primer_pago"><i class="bi bi-calendar-check me-1"></i> {{ $primerPagoLabelInit }}</span>
+                        <span class="fw-bold text-dark d-block text-truncate mt-1 small" id="lbl_fecha_primer_pago">{{ $primerPagoLabelInit }}</span>
                     </div>
                 </div>
 
-                <!-- 12. DÍA SELECCIÓN -->
-                <div class="col-6 col-md-1 campo-credito">
-                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card" data-bs-toggle="modal" data-bs-target="#modalDiaCobro">
+                <!-- 10. DÍA SELECCIÓN -->
+                <div class="col-4 col-md-2 campo-credito">
+                    <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalDiaCobro">
                         <small class="text-muted fw-bold d-block extra-small">Día</small>
                         <input type="hidden" id="input_dia_semana" name="dia_semana" value="{{ $diaSemanaInit }}">
                         <span class="fw-bold text-dark d-block text-center mt-1" id="lbl_dia_semana">{{ $diaSemanaInit }}</span>
                     </div>
                 </div>
 
-                <!-- 13. PISTAS / SEÑAS DEL DOMICILIO (OPCIONAL PARA EL COBRADOR) -->
+                <!-- 11. PISTAS / SEÑAS DEL DOMICILIO -->
                 <div class="col-12 campo-credito">
-                    <div class="p-2 border rounded-3 d-flex flex-wrap flex-sm-nowrap align-items-center gap-2" style="background-color: #F7F3E8; border-color: rgba(142, 91, 50, 0.35) !important;">
-                        <span class="badge px-2 py-1 text-white" style="background-color: #8E5B32;">
+                    <div class="p-2 border rounded-3 d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2" style="background-color: #F7F3E8; border-color: rgba(142, 91, 50, 0.35) !important;">
+                        <span class="badge px-2 py-1 text-white align-self-start align-self-sm-center" style="background-color: #8E5B32;">
                             <i class="bi bi-signpost-split-fill me-1"></i> Pista / Señas Domicilio (Opcional)
                         </span>
                         <input type="text"
@@ -234,25 +288,24 @@
                             name="referencias_domicilio"
                             class="form-control form-control-sm border-0 bg-transparent fw-semibold text-dark"
                             value="{{ $clienteRefInit }}"
-                            placeholder="Ej. Portón rojo, casa de dos pisos frente a tienda (Dejar vacío si no aplica)...">
+                            placeholder="Ej. Portón rojo, casa de dos pisos frente a tienda...">
                     </div>
                 </div>
 
-
-                <!-- 14. ACUERDO DE PRONTO PAGO (PLAZO PROMOCIONAL) Y OPCIONES DE TICKET -->
+                <!-- 12. ACUERDO DE PRONTO PAGO Y OPCIONES DE TICKET -->
                 <div class="col-12 col-md-7 campo-credito">
                     <div class="p-2 border rounded-3 bg-info bg-opacity-10 border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <div class="d-flex align-items-center gap-2">
                                 <span class="badge bg-info text-dark">
-                                    <i class="bi bi-stars me-1"></i> Trato Pronto Pago (Opcional)
+                                    <i class="bi bi-stars me-1"></i> Pronto Pago
                                 </span>
                                 <small class="text-muted fw-semibold">Si liquida antes de:</small>
                             </div>
                             <small id="lbl_preview_promo" class="d-block fw-bold text-primary mt-1" style="display: none !important;"></small>
                         </div>
                         <select name="plazo_promocion_meses" id="select_plazo_promocion" class="form-select form-select-sm w-auto fw-bold border-info" onchange="calcularTotales()">
-                            <option value="">Sin promoción (Plazo normal)</option>
+                            <option value="">Sin promoción</option>
                             @for($mp = 1; $mp <= 11; $mp++)
                                 <option value="{{ $mp }}" {{ (string)$plazoPromoInit === (string)$mp ? 'selected' : '' }}>
                                     {{ $mp }} {{ $mp === 1 ? 'Mes' : 'Meses' }}
@@ -273,27 +326,31 @@
                     </div>
                 </div>
 
-
             </div>
         </div>
 
-        <!-- ESCANEO RÁPIDO DE CÓDIGO DE BARRAS -->
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-4">
-            <div class="row align-items-center">
-                <div class="col-md-7">
+        <!-- ESCANEO / BÚSQUEDA RÁPIDA DE PRODUCTO -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-3 mb-md-4">
+            <div class="row align-items-center g-2">
+                <div class="col-12 col-md-7">
                     <div class="input-group">
-                        <span class="input-group-text bg-primary border-primary text-white"><i class="bi bi-barcode"></i></span>
-                        <input type="text" id="scanner_input" class="form-control border-primary" placeholder="Escaneo de código de barras..." autofocus onkeypress="manejarScanner(event)">
+                        <span class="input-group-text bg-primary border-primary text-white"><i class="bi bi-upc-scan"></i></span>
+                        <input type="text" id="scanner_input" class="form-control border-primary" enterkeyhint="search" placeholder="Código de barras o nombre rápido..." onkeypress="manejarScanner(event)">
+                        <button type="button" class="btn btn-primary fw-semibold" onclick="buscarScannerManual()">Agregar</button>
                     </div>
                 </div>
-                <div class="col-md-5 text-end text-muted extra-small mt-2 mt-md-0">
-                    <i class="bi bi-info-circle me-1"></i> Presione un punto <code>.</code> al final del código para registrar rápido.
+                <div class="col-12 col-md-5 text-md-end text-muted extra-small">
+                    <i class="bi bi-info-circle me-1"></i> Escribe código o nombre y presiona Enter / Agregar.
                 </div>
             </div>
         </div>
 
-        <!-- TABLA DE PRODUCTOS EN EL CARRITO -->
-        <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden mb-4">
+        <!-- CONTENEDOR DE ARTÍCULOS: VISTA TARJETAS EN MÓVIL + TABLA EN ESCRITORIO -->
+        <div id="contenedor_carrito_movil" class="d-md-none mb-3">
+            <!-- Tarjetas táctiles dinámicas en móvil -->
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden mb-4 d-none d-md-block">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" id="tabla_venta">
                     <thead class="table-light text-muted small text-uppercase">
@@ -308,36 +365,52 @@
                         </tr>
                     </thead>
                     <tbody id="body_articulos">
-                        <!-- Carga dinámica -->
+                        <!-- Carga dinámica escritorio -->
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <!-- RESUMEN FINAL DE TOTALES -->
-        <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-            <div class="row justify-content-end align-items-center g-3">
+        <!-- RESUMEN FINAL DE TOTALES (ESCRITORIO Y DETALLE) -->
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4 mb-3">
+            <div class="row justify-content-end align-items-center g-2 g-md-3">
                 @if($esEdicion && ($abonosPrevios ?? 0) > 0)
-                    <div class="col-md-3 text-end">
-                        <small class="text-muted fw-bold d-block">ABONOS COBRADOS</small>
-                        <h5 class="fw-bold text-success m-0">${{ number_format($abonosPrevios, 2) }}</h5>
+                    <div class="col-6 col-md-3 text-end">
+                        <small class="text-muted fw-bold d-block extra-small">ABONOS COBRADOS</small>
+                        <h6 class="h5-md fw-bold text-success m-0">${{ number_format($abonosPrevios, 2) }}</h6>
                     </div>
                 @endif
-                <div class="col-md-3 text-end">
-                    <small class="text-muted fw-bold d-block">SUBTOTAL / RESTANTE</small>
-                    <h5 class="fw-bold text-dark m-0" id="txt_subtotal">$0.00</h5>
+                <div class="col-6 col-md-3 text-end">
+                    <small class="text-muted fw-bold d-block extra-small">SUBTOTAL / RESTANTE</small>
+                    <h6 class="h5-md fw-bold text-dark m-0" id="txt_subtotal">$0.00</h6>
                     <input type="hidden" id="input_subtotal" name="subtotal" value="0">
                 </div>
-                <div class="col-md-3 text-end">
-                    <small class="text-muted fw-bold d-block">TOTAL VENTA</small>
-                    <h3 class="fw-bold text-primary m-0" id="txt_total">$0.00</h3>
+                <div class="col-6 col-md-3 text-end">
+                    <small class="text-muted fw-bold d-block extra-small">TOTAL VENTA</small>
+                    <h4 class="h3-md fw-bold text-primary m-0" id="txt_total">$0.00</h4>
                     <input type="hidden" id="input_total" name="total" value="0">
                 </div>
-                <div class="col-md-3 text-end campo-credito">
-                    <small class="text-muted fw-bold d-block text-warning">MENSUALIDAD</small>
-                    <h4 class="fw-bold text-warning m-0" id="txt_cuota">$0.00</h4>
+                <div class="col-6 col-md-3 text-end campo-credito">
+                    <small class="text-muted fw-bold d-block text-warning extra-small">MENSUALIDAD</small>
+                    <h5 class="h4-md fw-bold text-warning m-0" id="txt_cuota">$0.00</h5>
                     <input type="hidden" id="input_cuota" name="cuota_pago" value="0">
                 </div>
+            </div>
+        </div>
+
+        <!-- BARRA INFERIOR FIJA EN MÓVIL (SIEMPRE VISIBLE AL PULGAR) -->
+        <div class="pos-sticky-footer d-md-none px-3 py-2">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <small class="text-muted fw-bold d-block" style="font-size: 0.7rem;">TOTAL VENTA</small>
+                    <span class="fw-bold text-primary fs-5" id="txt_total_movil">$0.00</span>
+                    <small class="text-warning fw-bold ms-1 campo-credito" id="txt_cuota_movil"></small>
+                </div>
+                <button type="button" id="btn_finalizar_movil"
+                    class="btn {{ $esEdicion ? 'btn-warning text-dark' : 'btn-success' }} rounded-pill px-4 py-2 fw-bold shadow-sm"
+                    onclick="prepararResumenVenta()">
+                    <i class="bi bi-check2-circle me-1"></i> {{ $esEdicion ? 'Guardar Cambios' : 'Finalizar Venta' }}
+                </button>
             </div>
         </div>
 
@@ -365,7 +438,7 @@
                 @if($esAdminPOS)
                     <div class="list-group list-group-flush">
                         @foreach($vendedores as $v)
-                            <button type="button" class="list-group-item list-group-item-action border-0 rounded-3 py-2 mb-1" onclick="setVendedor('{{ $v->id }}', '{{ addslashes($v->username) }}')">
+                            <button type="button" class="list-group-item list-group-item-action border-0 rounded-3 py-3 py-md-2 mb-1 fw-semibold" onclick="setVendedor('{{ $v->id }}', '{{ addslashes($v->username) }}')">
                                 👤 {{ $v->username }}
                             </button>
                         @endforeach
@@ -387,8 +460,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3 d-grid gap-2">
-                <button type="button" class="btn btn-outline-primary fw-bold text-start py-2" onclick="setTipoVenta('Credito', '📝 Crédito')">📝 Venta a Crédito</button>
-                <button type="button" class="btn btn-outline-success fw-bold text-start py-2" onclick="setTipoVenta('Contado', '💵 Contado')">💵 Venta de Contado</button>
+                <button type="button" class="btn btn-outline-primary fw-bold text-start py-3 py-md-2" onclick="setTipoVenta('Credito', '📝 Crédito')">📝 Venta a Crédito</button>
+                <button type="button" class="btn btn-outline-success fw-bold text-start py-3 py-md-2" onclick="setTipoVenta('Contado', '💵 Contado')">💵 Venta de Contado</button>
             </div>
         </div>
     </div>
@@ -404,8 +477,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3">
-                <input type="date" id="temp_fecha_venta" class="form-control rounded-3" value="{{ $fechaVentaInit }}">
-                <button type="button" class="btn btn-primary btn-sm rounded-pill w-100 fw-bold mt-3" onclick="setFechaVenta()">Guardar Fecha</button>
+                <input type="date" id="temp_fecha_venta" class="form-control form-control-lg rounded-3" value="{{ $fechaVentaInit }}">
+                <button type="button" class="btn btn-primary rounded-pill w-100 fw-bold mt-3 py-2" onclick="setFechaVenta()">Guardar Fecha</button>
             </div>
         </div>
     </div>
@@ -421,8 +494,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3 d-grid gap-2">
-                <button type="button" class="btn btn-outline-dark fw-bold text-start py-2" onclick="setFormaPago('Efectivo', '💳 Efectivo')">💳 Efectivo</button>
-                <button type="button" class="btn btn-outline-dark fw-bold text-start py-2" onclick="setFormaPago('Transferencia', '🏦 Transferencia')">🏦 Transferencia</button>
+                <button type="button" class="btn btn-outline-dark fw-bold text-start py-3 py-md-2" onclick="setFormaPago('Efectivo', '💳 Efectivo')">💳 Efectivo</button>
+                <button type="button" class="btn btn-outline-dark fw-bold text-start py-3 py-md-2" onclick="setFormaPago('Transferencia', '🏦 Transferencia')">🏦 Transferencia</button>
             </div>
         </div>
     </div>
@@ -437,8 +510,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3">
-                <input type="number" step="0.01" id="temp_anticipo" class="form-control rounded-3 fw-bold text-success" value="{{ $anticipoInit }}" min="0">
-                <button type="button" class="btn btn-success btn-sm rounded-pill w-100 fw-bold mt-3" onclick="setAnticipo()">Aplicar Anticipo</button>
+                <input type="number" inputmode="decimal" step="0.01" id="temp_anticipo" class="form-control form-control-lg rounded-3 fw-bold text-success fs-4" value="{{ $anticipoInit }}" min="0">
+                <button type="button" class="btn btn-success rounded-pill w-100 fw-bold mt-3 py-2" onclick="setAnticipo()">Aplicar Anticipo</button>
             </div>
         </div>
     </div>
@@ -446,7 +519,7 @@
 
 <!-- MODAL CLIENTE ÚNICO CON REGISTRO EXPRESS -->
 <div class="modal fade" id="modalBuscarCliente" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header border-0 pb-0 d-flex justify-content-between align-items-center">
                 <h5 class="modal-title fw-bold text-dark mb-0">
@@ -455,7 +528,7 @@
                 <div class="d-flex align-items-center gap-2">
                     @if($puedeCrearCliente)
                         <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold shadow-sm" onclick="toggleFormNuevoClientePos()">
-                            <i class="bi bi-person-plus-fill me-1"></i> + Nuevo Cliente
+                            <i class="bi bi-person-plus-fill me-1"></i> + Nuevo
                         </button>
                     @endif
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -469,27 +542,27 @@
                             <i class="bi bi-person-check-fill me-1"></i> Registro Rápido de Cliente
                         </h6>
                         <div class="row g-2 mb-2">
-                            <div class="col-md-6">
-                                <input type="text" id="pos_nc_nombre" class="form-control form-control-sm rounded-3" placeholder="Nombre completo (*)">
+                            <div class="col-12 col-md-6">
+                                <input type="text" id="pos_nc_nombre" class="form-control rounded-3" placeholder="Nombre completo (*)">
                             </div>
-                            <div class="col-md-6">
-                                <input type="text" id="pos_nc_telefono" class="form-control form-control-sm rounded-3" placeholder="Teléfono (10 dígitos)">
+                            <div class="col-12 col-md-6">
+                                <input type="tel" inputmode="tel" id="pos_nc_telefono" class="form-control rounded-3" placeholder="Teléfono (10 dígitos)">
                             </div>
                         </div>
                         <div class="row g-2 mb-2">
-                            <div class="col-md-4">
-                                <input type="text" id="pos_nc_ciudad" class="form-control form-control-sm rounded-3" placeholder="Ciudad / Población">
+                            <div class="col-12 col-md-4">
+                                <input type="text" id="pos_nc_ciudad" class="form-control rounded-3" placeholder="Ciudad / Población">
                             </div>
-                            <div class="col-md-4">
-                                <input type="text" id="pos_nc_colonia" class="form-control form-control-sm rounded-3" placeholder="Colonia">
+                            <div class="col-12 col-md-4">
+                                <input type="text" id="pos_nc_colonia" class="form-control rounded-3" placeholder="Colonia">
                             </div>
-                            <div class="col-md-4">
-                                <input type="text" id="pos_nc_calle" class="form-control form-control-sm rounded-3" placeholder="Calle y número">
+                            <div class="col-12 col-md-4">
+                                <input type="text" id="pos_nc_calle" class="form-control rounded-3" placeholder="Calle y número">
                             </div>
                         </div>
                         <div class="row g-2 mb-3">
                             <div class="col-12">
-                                <input type="text" id="pos_nc_referencias" class="form-control form-control-sm rounded-3" placeholder="Pistas o señas del domicilio (Opcional - Ej. Portón rojo)">
+                                <input type="text" id="pos_nc_referencias" class="form-control rounded-3" placeholder="Pistas o señas del domicilio (Opcional)">
                             </div>
                         </div>
                         <div class="d-flex justify-content-end gap-2">
@@ -503,17 +576,17 @@
 
                 <div class="input-group mb-3">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
-                    <input type="text" id="input_buscar_cliente" class="form-control bg-light border-start-0 ps-0" placeholder="Buscar por nombre, ciudad, teléfono o señas..." onkeyup="filtrarClientesModal()">
+                    <input type="text" id="input_buscar_cliente" class="form-control bg-light border-start-0 ps-0" enterkeyhint="search" placeholder="Buscar por nombre, ciudad, teléfono o señas..." onkeyup="filtrarClientesModal()">
                 </div>
 
-                <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
+                <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light text-muted extra-small sticky-top">
                             <tr>
                                 <th>Cliente</th>
-                                <th>Ubicación</th>
-                                <th>Teléfono</th>
-                                <th class="text-end pe-3">Acción</th>
+                                <th class="d-none d-sm-table-cell">Ubicación</th>
+                                <th class="d-none d-md-table-cell">Teléfono</th>
+                                <th class="text-end pe-2">Acción</th>
                             </tr>
                         </thead>
                         <tbody id="tbody_clientes_modal">
@@ -522,18 +595,21 @@
                                 <tr class="item-cliente-modal">
                                     <td>
                                         <strong class="text-dark d-block">{{ $c->nombre }}</strong>
-                                        <small class="text-muted d-block">{{ $c->calle ?? '' }}</small>
+                                        <small class="text-muted d-block">{{ implode(', ', array_filter([$c->calle ?? '', $c->colonia ?? '', $c->ciudad ?? ''])) }}</small>
+                                        @if(!empty($c->telefono))
+                                            <small class="text-muted d-md-none d-block"><i class="bi bi-telephone me-1"></i>{{ $c->telefono }}</small>
+                                        @endif
                                         @if(!empty($refCliente))
-                                            <span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1">
+                                            <span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1 text-wrap text-start">
                                                 <i class="bi bi-signpost-split me-1"></i>{{ $refCliente }}
                                             </span>
                                         @endif
                                     </td>
-                                    <td class="small">{{ implode(', ', array_filter([$c->colonia ?? '', $c->ciudad ?? ''])) ?: '-' }}</td>
-                                    <td class="small text-muted">{{ $c->telefono ?? 'Sin Teléfono' }}</td>
-                                    <td class="text-end pe-3">
-                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('{{ $c->id }}', '{{ addslashes($c->nombre) }}', '{{ addslashes($refCliente) }}')">
-                                            <i class="bi bi-check2 me-1"></i> Seleccionar
+                                    <td class="small d-none d-sm-table-cell">{{ implode(', ', array_filter([$c->colonia ?? '', $c->ciudad ?? ''])) ?: '-' }}</td>
+                                    <td class="small text-muted d-none d-md-table-cell">{{ $c->telefono ?? 'Sin Teléfono' }}</td>
+                                    <td class="text-end pe-2">
+                                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 py-md-1 fw-semibold" onclick="setCliente('{{ $c->id }}', '{{ addslashes($c->nombre) }}', '{{ addslashes($refCliente) }}')">
+                                            <i class="bi bi-check2 me-1"></i> Elegir
                                         </button>
                                     </td>
                                 </tr>
@@ -557,9 +633,9 @@
             <div class="modal-body py-3">
                 <div class="list-group list-group-flush">
                     @foreach($cobradores as $cob)
-                        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 border-0 rounded-3 mb-1 bg-light" onclick="setCobrador('{{ $cob->id }}', '{{ addslashes($cob->username) }}')">
+                        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3 border-0 rounded-3 mb-2 bg-light" onclick="setCobrador('{{ $cob->id }}', '{{ addslashes($cob->username) }}')">
                             <span class="fw-bold text-dark"><i class="bi bi-person-check me-2 text-warning"></i> {{ $cob->username }}</span>
-                            <span class="badge bg-warning text-dark rounded-pill px-3 py-1 fw-bold">Seleccionar</span>
+                            <span class="badge bg-warning text-dark rounded-pill px-3 py-2 fw-bold">Seleccionar</span>
                         </button>
                     @endforeach
                 </div>
@@ -577,9 +653,9 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3 d-grid gap-2">
-                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-2" onclick="setFrecuencia('Semanal')">Semanal (Cada 7 días)</button>
-                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-2" onclick="setFrecuencia('Quincenal')">Quincenal (Cada 15 días)</button>
-                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-2" onclick="setFrecuencia('Mensual')">Mensual (Cada 30 días)</button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-3 py-md-2" onclick="setFrecuencia('Semanal')">Semanal (Cada 7 días)</button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-3 py-md-2" onclick="setFrecuencia('Quincenal')">Quincenal (Cada 15 días)</button>
+                <button type="button" class="btn btn-outline-warning text-dark fw-bold py-3 py-md-2" onclick="setFrecuencia('Mensual')">Mensual (Cada 30 días)</button>
             </div>
         </div>
     </div>
@@ -597,7 +673,7 @@
                 <div class="row g-2">
                     @for($m = 1; $m <= 12; $m++)
                         <div class="col-4">
-                            <button type="button" class="btn btn-outline-dark fw-bold w-100 py-2" onclick="setPagos({{ $m }})">{{ $m }} Mes</button>
+                            <button type="button" class="btn btn-outline-dark fw-bold w-100 py-3 py-md-2" onclick="setPagos({{ $m }})">{{ $m }} Mes</button>
                         </div>
                     @endfor
                 </div>
@@ -615,8 +691,8 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3">
-                <input type="date" id="temp_primer_pago" class="form-control rounded-3 fw-bold" value="{{ $primerPagoInit }}">
-                <button type="button" class="btn btn-warning text-dark btn-sm rounded-pill w-100 fw-bold mt-3" onclick="setPrimerPago()">Guardar Fecha</button>
+                <input type="date" id="temp_primer_pago" class="form-control form-control-lg rounded-3 fw-bold" value="{{ $primerPagoInit }}">
+                <button type="button" class="btn btn-warning text-dark rounded-pill w-100 fw-bold mt-3 py-2" onclick="setPrimerPago()">Guardar Fecha</button>
             </div>
         </div>
     </div>
@@ -641,16 +717,16 @@
 
 <!-- MODAL CATÁLOGO DE PRODUCTOS -->
 <div class="modal fade" id="modalCatalogo" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-fullscreen-sm-down">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-box-seam text-primary me-2"></i>Artículos Disponibles en Inventario</h5>
+                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-box-seam text-primary me-2"></i>Catálogo Disponible</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body py-3">
                 <div class="input-group mb-3">
                     <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-search"></i></span>
-                    <input type="text" id="input_buscar_catalogo" class="form-control bg-light border-start-0 ps-0" placeholder="Escribe nombre, marca, modelo o código de barras para filtrar..." onkeyup="filtrarCatalogoModal()">
+                    <input type="text" id="input_buscar_catalogo" class="form-control bg-light border-start-0 ps-0" enterkeyhint="search" placeholder="Nombre, marca, modelo o código..." onkeyup="filtrarCatalogoModal()">
                 </div>
                 <div class="table-responsive" style="min-height: 280px;">
                     <table class="table table-hover align-middle mb-0">
@@ -658,8 +734,8 @@
                             <tr>
                                 <th>Producto</th>
                                 <th class="text-center">Stock</th>
-                                <th class="text-end">P. Contado</th>
-                                <th class="text-end pe-3">Acción</th>
+                                <th class="text-end d-none d-sm-table-cell">P. Contado</th>
+                                <th class="text-end pe-2">Acción</th>
                             </tr>
                         </thead>
                         <tbody id="tbody_catalogo_modal"></tbody>
@@ -667,7 +743,7 @@
                 </div>
             </div>
             <div class="modal-footer border-0 pt-0 d-flex justify-content-between align-items-center">
-                <small class="text-muted" id="lbl_info_paginacion">Mostrando 0 de 0 productos</small>
+                <small class="text-muted" id="lbl_info_paginacion">Mostrando 0 de 0</small>
                 <nav aria-label="Paginación catálogo">
                     <ul class="pagination pagination-sm m-0" id="ul_paginacion_catalogo"></ul>
                 </nav>
@@ -705,18 +781,18 @@
                 </div>
 
                 <div class="d-flex justify-content-center gap-2 mb-2">
-                    <button type="button" id="btn_pdf_ticket" class="btn btn-outline-secondary rounded-3 px-3 fw-bold" disabled onclick="abrirPdfTicket()">
+                    <button type="button" id="btn_pdf_ticket" class="btn btn-outline-secondary rounded-3 px-3 py-2 fw-bold flex-fill" disabled onclick="abrirPdfTicket()">
                         <i class="bi bi-receipt me-1"></i> Ticket
                     </button>
-                    <button type="button" id="btn_pdf_boletas" class="btn btn-outline-secondary rounded-3 px-3 fw-bold" disabled onclick="abrirPdfBoletas()">
+                    <button type="button" id="btn_pdf_boletas" class="btn btn-outline-secondary rounded-3 px-3 py-2 fw-bold flex-fill" disabled onclick="abrirPdfBoletas()">
                         <i class="bi bi-file-earmark-pdf me-1"></i> Boletas
                     </button>
                 </div>
             </div>
 
             <div class="modal-footer border-0 pt-0 d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-light rounded-3 fw-bold px-3" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" id="btn_confirmar_guardar" class="btn btn-success rounded-3 fw-bold px-4 shadow-sm" onclick="enviarVentaBD()">
+                <button type="button" class="btn btn-light rounded-3 fw-bold px-3 py-2" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" id="btn_confirmar_guardar" class="btn btn-success rounded-3 fw-bold px-4 py-2 shadow-sm" onclick="enviarVentaBD()">
                     <i class="bi bi-check-lg me-1"></i> {{ $esEdicion ? 'Guardar Cambios' : 'Aceptar Venta' }}
                 </button>
             </div>
@@ -735,6 +811,45 @@
     let ventaProcesadaId = @json($esEdicion ? $ventaEditar->id : null);
     let detallesVentaIds = [];
     let ventaFinalizadaExitosamente = false;
+
+    // Respaldar precio original de cada artículo que venía en la venta al editar
+    if (esEdicionVenta && Array.isArray(carrito)) {
+        carrito = carrito.map(item => {
+            const precioGuardado = parseFloat(
+                item.precio_unitario_original ?? item.precio_unitario ?? item.precio ?? item.pcontado ?? 0
+            );
+            return {
+                ...item,
+                es_item_original: true,
+                precio_original: precioGuardado
+            };
+        });
+    }
+
+    function debeConservarPrecios() {
+        if (!esEdicionVenta) return false;
+        const chk = document.getElementById('chk_conservar_precios');
+        return chk ? chk.checked : false;
+    }
+
+    function obtenerPrecioUnitarioItem(item, tipo, meses) {
+        if (debeConservarPrecios() && item.es_item_original && item.precio_original > 0) {
+            return parseFloat(item.precio_original);
+        }
+
+        let precioUnitario = parseFloat(item.pcontado);
+        if (tipo === 'Credito') {
+            const precioMesObj = (item.precios_credito || []).find(p => p.meses === meses);
+            if (precioMesObj) {
+                precioUnitario = parseFloat(precioMesObj.precio_total);
+            } else {
+                const utilidades = { 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5, 9:0, 10:0, 11:0, 12:0 };
+                const pct = utilidades[meses] || 0;
+                precioUnitario = parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (pct / 100));
+            }
+        }
+        return precioUnitario;
+    }
 
     function setVendedor(id, nombre) {
         document.getElementById('input_vendedor_id').value = id;
@@ -788,6 +903,7 @@
 
     function setCliente(id, nombre, referencias = '') {
         document.getElementById('input_cliente_id').value = id;
+        document.getElementById('lbl_cliente_nombre').className = 'fw-bold text-dark d-block text-truncate mt-1 fs-6';
         document.getElementById('lbl_cliente_nombre').innerHTML = `<i class="bi bi-person-check-fill text-success me-1"></i> ${nombre}`;
         const inputRef = document.getElementById('input_referencias_domicilio');
         if (inputRef) {
@@ -798,6 +914,7 @@
 
     function setCobrador(id, nombre) {
         document.getElementById('input_cobrador_id').value = id;
+        document.getElementById('lbl_cobrador_nombre').className = 'fw-bold text-dark d-block text-truncate mt-1';
         document.getElementById('lbl_cobrador_nombre').innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i> ${nombre}`;
         cerrarModal('modalBuscarCobrador');
     }
@@ -820,7 +937,7 @@
         const val = document.getElementById('temp_primer_pago').value;
         document.getElementById('input_fecha_primer_pago').value = val;
         const partes = val.split('-');
-        document.getElementById('lbl_fecha_primer_pago').innerHTML = `<i class="bi bi-calendar-check me-1"></i> ${partes[2]}/${partes[1]}/${partes[0]}`;
+        document.getElementById('lbl_fecha_primer_pago').innerText = `${partes[2]}/${partes[1]}/${partes[0]}`;
         cerrarModal('modalPrimerPago');
     }
 
@@ -836,9 +953,6 @@
             const instance = bootstrap.Modal.getInstance(modalEl);
             if (instance) {
                 instance.hide();
-            } else {
-                const newModal = new bootstrap.Modal(modalEl);
-                newModal.hide();
             }
         }
         setTimeout(() => {
@@ -872,25 +986,27 @@
 
                 tbody.innerHTML = clientes.map(c => {
                     const ubicacion = [c.colonia, c.ciudad].filter(Boolean).join(', ') || '-';
+                    const dirCompleta = [c.calle, c.colonia, c.ciudad].filter(Boolean).join(', ');
                     const nombreEsc = (c.nombre || '').replace(/'/g, "\\'");
                     const refTexto  = c.referencias || '';
                     const refEsc    = refTexto.replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
                     const badgeRef  = refTexto
-                        ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1"><i class="bi bi-signpost-split me-1"></i>${refTexto}</span>`
+                        ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1 text-wrap text-start"><i class="bi bi-signpost-split me-1"></i>${refTexto}</span>`
                         : '';
 
                     return `
                         <tr class="item-cliente-modal">
                             <td>
                                 <strong class="text-dark d-block">${c.nombre}</strong>
-                                <small class="text-muted d-block">${c.calle || ''}</small>
+                                <small class="text-muted d-block">${dirCompleta}</small>
+                                ${c.telefono ? `<small class="text-muted d-md-none d-block"><i class="bi bi-telephone me-1"></i>${c.telefono}</small>` : ''}
                                 ${badgeRef}
                             </td>
-                            <td class="small">${ubicacion}</td>
-                            <td class="small text-muted">${c.telefono || 'Sin Teléfono'}</td>
-                            <td class="text-end pe-3">
-                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${c.id}', '${nombreEsc}', '${refEsc}')">
-                                    <i class="bi bi-check2 me-1"></i> Seleccionar
+                            <td class="small d-none d-sm-table-cell">${ubicacion}</td>
+                            <td class="small text-muted d-none d-md-table-cell">${c.telefono || 'Sin Teléfono'}</td>
+                            <td class="text-end pe-2">
+                                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 py-md-1 fw-semibold" onclick="setCliente('${c.id}', '${nombreEsc}', '${refEsc}')">
+                                    <i class="bi bi-check2 me-1"></i> Elegir
                                 </button>
                             </td>
                         </tr>
@@ -904,24 +1020,39 @@
         const tipo = document.getElementById('tipo_venta').value;
         const camposCredito = document.querySelectorAll('.campo-credito');
         const btnFinalizar = document.getElementById('btn_finalizar');
+        const btnFinalizarMovil = document.getElementById('btn_finalizar_movil');
 
         if (tipo === 'Contado') {
             camposCredito.forEach(el => el.style.display = 'none');
-            if (esEdicionVenta) {
-                btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios (Contado)';
-                btnFinalizar.className = 'btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm';
-            } else {
-                btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Finalizar Venta Contado';
-                btnFinalizar.className = 'btn btn-success rounded-pill px-4 fw-bold shadow-sm';
+            if (btnFinalizar) {
+                if (esEdicionVenta) {
+                    btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios (Contado)';
+                    btnFinalizar.className = 'btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block';
+                } else {
+                    btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Finalizar Venta Contado';
+                    btnFinalizar.className = 'btn btn-success rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block';
+                }
+            }
+            if (btnFinalizarMovil) {
+                btnFinalizarMovil.innerHTML = esEdicionVenta
+                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios'
+                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar Contado';
             }
         } else {
             camposCredito.forEach(el => el.style.display = 'block');
-            if (esEdicionVenta) {
-                btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios (Crédito)';
-                btnFinalizar.className = 'btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm';
-            } else {
-                btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Finalizar Venta Crédito';
-                btnFinalizar.className = 'btn btn-primary rounded-pill px-4 fw-bold shadow-sm';
+            if (btnFinalizar) {
+                if (esEdicionVenta) {
+                    btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios (Crédito)';
+                    btnFinalizar.className = 'btn btn-warning text-dark rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block';
+                } else {
+                    btnFinalizar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Finalizar Venta Crédito';
+                    btnFinalizar.className = 'btn btn-primary rounded-pill px-4 fw-bold shadow-sm d-none d-md-inline-block';
+                }
+            }
+            if (btnFinalizarMovil) {
+                btnFinalizarMovil.innerHTML = esEdicionVenta
+                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios'
+                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar Crédito';
             }
         }
 
@@ -947,7 +1078,9 @@
                 cantidad: 1,
                 n_serie: '',
                 descuento: 0,
-                stock_max: art.stock_vendedor
+                stock_max: art.stock_vendedor,
+                es_item_original: false,
+                precio_original: 0
             });
         }
 
@@ -958,33 +1091,44 @@
     function recalcularPreciosTabla() {
         const tipo = document.getElementById('tipo_venta').value;
         const meses = parseInt(document.getElementById('num_pagos').value) || 1;
+        const conservar = debeConservarPrecios();
+
+        const lblModo = document.getElementById('lbl_modo_precios');
+        if (lblModo) {
+            lblModo.innerHTML = conservar
+                ? '<i class="bi bi-lock-fill text-success me-1"></i> Conservar precios de la venta'
+                : '<i class="bi bi-arrow-repeat text-primary me-1"></i> Actualizar precios con catálogo';
+        }
 
         const tbody = document.getElementById('body_articulos');
+        const contMovil = document.getElementById('contenedor_carrito_movil');
+
         tbody.innerHTML = '';
+        if (contMovil) contMovil.innerHTML = '';
 
         if (carrito.length === 0) {
             tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">No hay artículos agregados a la venta.</td></tr>`;
+            if (contMovil) {
+                contMovil.innerHTML = `
+                    <div class="card border-0 shadow-sm rounded-4 bg-white p-4 text-center text-muted">
+                        <i class="bi bi-cart-x fs-1 d-block mb-2 text-secondary"></i>
+                        No hay artículos agregados. Toca <strong>Ver Productos</strong> para agregar.
+                    </div>`;
+            }
             calcularTotales();
             return;
         }
 
         carrito.forEach((item, index) => {
-            let precioUnitario = parseFloat(item.pcontado);
-
-            if (tipo === 'Credito') {
-                const precioMesObj = (item.precios_credito || []).find(p => p.meses === meses);
-                if (precioMesObj) {
-                    precioUnitario = parseFloat(precioMesObj.precio_total);
-                } else {
-                    const utilidades = { 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5, 9:0, 10:0, 11:0, 12:0 };
-                    const pct = utilidades[meses] || 0;
-                    precioUnitario = parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (pct / 100));
-                }
-            }
-
+            const precioUnitario = obtenerPrecioUnitarioItem(item, tipo, meses);
             const descuento = parseFloat(item.descuento) || 0;
             const subtotal = (precioUnitario * item.cantidad) - descuento;
 
+            const badgeFijo = (conservar && item.es_item_original)
+                ? `<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">Precio original</span>`
+                : '';
+
+            // 1. Fila para Escritorio (Nota: los inputs name="articulos[...]" viven aquí y siempre se envían en el FormData)
             tbody.innerHTML += `
                 <tr>
                     <td class="text-center ps-4">
@@ -1000,14 +1144,14 @@
                         </div>
                     </td>
                     <td>
-                        <strong class="text-dark d-block">${item.nombre}</strong>
+                        <strong class="text-dark d-block">${item.nombre} ${badgeFijo}</strong>
                         <input type="hidden" name="articulos[${index}][id]" value="${item.id}">
                         <input type="hidden" name="articulos[${index}][cantidad]" value="${item.cantidad}">
                         <input type="hidden" name="articulos[${index}][precio_unitario]" value="${precioUnitario}">
                         <input type="hidden" name="articulos[${index}][subtotal]" value="${subtotal}">
                     </td>
                     <td>
-                        <input type="text" name="articulos[${index}][n_serie]" class="form-control form-control-sm bg-light" placeholder="# Agregar S/N" value="${item.n_serie || ''}" onchange="item.n_serie = this.value">
+                        <input type="text" id="desktop_serie_${index}" name="articulos[${index}][n_serie]" class="form-control form-control-sm bg-light" placeholder="# Agregar S/N" value="${item.n_serie || ''}" oninput="sincronizarSerie(${index}, this.value)">
                     </td>
                     <td class="text-end">
                         <input type="number" step="0.01" name="articulos[${index}][descuento]" 
@@ -1019,9 +1163,66 @@
                     <td class="text-end pe-4 fw-bold text-primary">$${subtotal.toFixed(2)}</td>
                 </tr>
             `;
+
+            // 2. Tarjeta táctil para Móvil
+            if (contMovil) {
+                contMovil.innerHTML += `
+                    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-2">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <strong class="text-dark d-block">${item.nombre}</strong>
+                                ${badgeFijo}
+                                <small class="text-muted d-block mt-1">Precio U.: <strong class="text-dark">$${precioUnitario.toFixed(2)}</strong></small>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-circle" onclick="eliminarItem(${index})">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+
+                        <div class="row g-2 align-items-center mb-2">
+                            <div class="col-6">
+                                <small class="text-muted fw-bold d-block extra-small mb-1">Cantidad</small>
+                                <div class="input-group">
+                                    <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="cambiarCantidad(${index}, -1)">-</button>
+                                    <input type="text" class="form-control text-center fw-bold bg-white" value="${item.cantidad}" readonly>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="cambiarCantidad(${index}, 1)">+</button>
+                                </div>
+                            </div>
+                            <div class="col-6 text-end">
+                                <small class="text-muted fw-bold d-block extra-small mb-1">Subtotal</small>
+                                <span class="fw-bold text-primary fs-5">$${subtotal.toFixed(2)}</span>
+                            </div>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-7">
+                                <input type="text" class="form-control form-control-sm bg-light" placeholder="# Serie (Opcional)" value="${item.n_serie || ''}" oninput="sincronizarSerie(${index}, this.value)">
+                            </div>
+                            <div class="col-5">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-light text-muted">-$</span>
+                                    <input type="number" inputmode="decimal" step="0.01"
+                                           class="form-control text-end ${puedeDescontarPOS ? '' : 'bg-light text-muted'}"
+                                           placeholder="Desc."
+                                           value="${descuento > 0 ? descuento : ''}"
+                                           ${puedeDescontarPOS ? `onchange="actualizarDescuento(${index}, this.value)"` : 'readonly'}>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
         });
 
         calcularTotales();
+    }
+
+    function sincronizarSerie(index, valor) {
+        carrito[index].n_serie = valor;
+        const inputDesktop = document.getElementById(`desktop_serie_${index}`);
+        if (inputDesktop && inputDesktop.value !== valor) {
+            inputDesktop.value = valor;
+        }
     }
 
     function cambiarCantidad(index, delta) {
@@ -1058,21 +1259,14 @@
         let totalPromo = 0;
 
         carrito.forEach(item => {
-            let precio = parseFloat(item.pcontado);
+            const precio = obtenerPrecioUnitarioItem(item, tipo, meses);
             let precioPromoItem = precio;
 
-            if (tipo === 'Credito') {
-                const precioMesObj = (item.precios_credito || []).find(p => p.meses === meses);
-                precio = precioMesObj
-                    ? parseFloat(precioMesObj.precio_total)
-                    : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[meses] || 0) / 100)));
-
-                if (mesesPromo > 0) {
-                    const promoObj = (item.precios_credito || []).find(p => p.meses === mesesPromo);
-                    precioPromoItem = promoObj
-                        ? parseFloat(promoObj.precio_total)
-                        : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[mesesPromo] || 0) / 100)));
-                }
+            if (tipo === 'Credito' && mesesPromo > 0) {
+                const promoObj = (item.precios_credito || []).find(p => p.meses === mesesPromo);
+                precioPromoItem = promoObj
+                    ? parseFloat(promoObj.precio_total)
+                    : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[mesesPromo] || 0) / 100)));
             }
 
             const desc = parseFloat(item.descuento) || 0;
@@ -1092,20 +1286,27 @@
         document.getElementById('txt_cuota').innerText = `$${cuota.toFixed(2)}`;
         document.getElementById('input_cuota').value = cuota.toFixed(2);
 
-        // Actualizar vista previa de promoción en vivo
+        // Sincronizar barra fija móvil
+        const txtTotalMovil = document.getElementById('txt_total_movil');
+        const txtCuotaMovil = document.getElementById('txt_cuota_movil');
+        if (txtTotalMovil) txtTotalMovil.innerText = `$${totalVenta.toFixed(2)}`;
+        if (txtCuotaMovil) {
+            txtCuotaMovil.innerText = (tipo === 'Credito') ? `($${cuota.toFixed(2)}/mes)` : '';
+        }
+
         const lblPreview = document.getElementById('lbl_preview_promo');
         if (lblPreview) {
             if (tipo === 'Credito' && mesesPromo > 0 && carrito.length > 0) {
                 if (mesesPromo >= meses) {
                     lblPreview.style.display = 'block';
                     lblPreview.className = 'd-block fw-bold text-danger mt-1';
-                    lblPreview.innerText = `⚠️ El plazo promocional (${mesesPromo}m) debe ser menor al plazo del contrato (${meses}m).`;
+                    lblPreview.innerText = `⚠️ El plazo promocional (${mesesPromo}m) debe ser menor al contrato (${meses}m).`;
                 } else {
                     const ahorro = Math.max(0, totalVenta - totalPromo);
                     const porLiquidarPromo = Math.max(0, totalPromo - anticipo - abonosPreviosVenta);
                     lblPreview.style.display = 'block';
                     lblPreview.className = 'd-block fw-bold text-primary mt-1';
-                    lblPreview.innerText = `Precio a ${mesesPromo}m: $${totalPromo.toFixed(2)} (Por liquidar: $${porLiquidarPromo.toFixed(2)} | Bonificación: $${ahorro.toFixed(2)})`;
+                    lblPreview.innerText = `A ${mesesPromo}m: $${totalPromo.toFixed(2)} (Liquidar: $${porLiquidarPromo.toFixed(2)} | Ahorro: $${ahorro.toFixed(2)})`;
                 }
             } else {
                 lblPreview.style.display = 'none';
@@ -1116,16 +1317,21 @@
     function manejarScanner(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            const code = document.getElementById('scanner_input').value.trim();
-            if (!code) return;
+            buscarScannerManual();
+        }
+    }
 
-            const art = articulosDB.find(a => a.barras === code || a.nombre.toLowerCase().includes(code.toLowerCase()));
-            if (art) {
-                agregarArticulo(art);
-                document.getElementById('scanner_input').value = '';
-            } else {
-                alert('⚠️ Producto no encontrado.');
-            }
+    function buscarScannerManual() {
+        const input = document.getElementById('scanner_input');
+        const code = input.value.replace(/\.$/, '').trim();
+        if (!code) return;
+
+        const art = articulosDB.find(a => a.barras === code || a.nombre.toLowerCase().includes(code.toLowerCase()));
+        if (art) {
+            agregarArticulo(art);
+            input.value = '';
+        } else {
+            alert('⚠️ Producto no encontrado en tu inventario.');
         }
     }
 
@@ -1175,8 +1381,8 @@
         const total = articulosFiltrados.length;
 
         if (total === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4"><i class="bi bi-search me-1"></i> No se encontraron productos que coincidan con la búsqueda.</td></tr>`;
-            lblInfo.innerText = 'Mostrando 0 de 0 productos';
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4"><i class="bi bi-search me-1"></i> No se encontraron productos.</td></tr>`;
+            lblInfo.innerText = '0 productos';
             return;
         }
 
@@ -1189,41 +1395,40 @@
 
         articulosPagina.forEach(art => {
             let condicionStr = art.condicion || 'Nuevo';
-            let badgeCondicion = '<span class="badge bg-success bg-opacity-10 text-success border border-success ms-2">Nuevo</span>';
+            let badgeCondicion = '<span class="badge bg-success bg-opacity-10 text-success border border-success ms-1">Nuevo</span>';
             
             if (condicionStr === 'Devolución' || condicionStr === 'Devolucion') {
-                badgeCondicion = '<span class="badge bg-warning bg-opacity-10 text-dark border border-warning ms-2">Devolución</span>';
+                badgeCondicion = '<span class="badge bg-warning bg-opacity-10 text-dark border border-warning ms-1">Devolución</span>';
             } else if (condicionStr === 'Recogido') {
-                badgeCondicion = '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger ms-2">Recogido</span>';
+                badgeCondicion = '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger ms-1">Recogido</span>';
             }
 
             tbody.innerHTML += `
                 <tr>
                     <td>
-                        <div class="d-flex align-items-center">
-                            <strong class="text-dark d-block">${art.nombre}</strong>
+                        <div class="d-flex flex-wrap align-items-center">
+                            <strong class="text-dark">${art.nombre}</strong>
                             ${badgeCondicion}
                         </div>
-                        <small class="text-muted">${art.marca || ''} ${art.modelo ? '('+art.modelo+')' : ''} | Cod: ${art.barras || 'S/C'}</small>
+                        <small class="text-muted d-block">${art.marca || ''} ${art.modelo ? '('+art.modelo+')' : ''} | Cod: ${art.barras || 'S/C'}</small>
+                        <small class="text-success fw-bold d-sm-none">Contado: $${parseFloat(art.pcontado).toFixed(2)}</small>
                     </td>
                     <td class="text-center">
-                        <td class="text-center">
-                            <span class="badge bg-light text-dark border border-secondary px-3 py-1 rounded-pill fw-bold">
-                                ${art.stock_vendedor} pzas.
-                            </span>
-                        </td>
+                        <span class="badge bg-light text-dark border border-secondary px-2 py-1 rounded-pill fw-bold">
+                            ${art.stock_vendedor}
+                        </span>
                     </td>
-                    <td class="text-end fw-bold text-success">$${parseFloat(art.pcontado).toFixed(2)}</td>
-                    <td class="text-end pe-3">
-                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold shadow-sm" onclick='agregarArticulo(${JSON.stringify(art)})'>
-                            <i class="bi bi-plus-lg me-1"></i> Agregar
+                    <td class="text-end fw-bold text-success d-none d-sm-table-cell">$${parseFloat(art.pcontado).toFixed(2)}</td>
+                    <td class="text-end pe-2">
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-2 py-md-1 fw-semibold shadow-sm" onclick='agregarArticulo(${JSON.stringify(art)})'>
+                            <i class="bi bi-plus-lg"></i> Agregar
                         </button>
                     </td>
                 </tr>
             `;
         });
 
-        lblInfo.innerText = `Mostrando ${inicio + 1} a ${fin} de ${total} productos`;
+        lblInfo.innerText = `${inicio + 1}-${fin} de ${total}`;
 
         ulPaginacion.innerHTML += `
             <li class="page-item ${paginaActualCatalogo === 1 ? 'disabled' : ''}">
@@ -1312,7 +1517,7 @@
         const footerModal = document.querySelector('#modalResumenVenta .modal-footer');
 
         btnAceptar.disabled = true;
-        btnAceptar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando cambios...';
+        btnAceptar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
 
         const formData = new FormData(document.getElementById('form_venta'));
 
@@ -1336,7 +1541,8 @@
                 document.getElementById('btn_pdf_ticket').disabled = false;
                 document.getElementById('btn_pdf_boletas').disabled = false;
 
-                document.getElementById('btn_finalizar').disabled = true;
+                if (document.getElementById('btn_finalizar')) document.getElementById('btn_finalizar').disabled = true;
+                if (document.getElementById('btn_finalizar_movil')) document.getElementById('btn_finalizar_movil').disabled = true;
                 document.querySelectorAll('#form_venta input, #form_venta button').forEach(el => el.disabled = true);
 
                 if (esEdicionVenta) {
@@ -1457,22 +1663,24 @@
                 newTr.className = 'item-cliente-modal';
 
                 const ubicacionTexto = [cliente.colonia, cliente.ciudad].filter(Boolean).join(', ') || '-';
+                const dirCompleta = [cliente.calle, cliente.colonia, cliente.ciudad].filter(Boolean).join(', ');
                 const refEsc = (cliente.referencias || '').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
                 const badgeRef = cliente.referencias
-                    ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1"><i class="bi bi-signpost-split me-1"></i>${cliente.referencias}</span>`
+                    ? `<span class="badge bg-info bg-opacity-10 text-dark border border-info-subtle extra-small mt-1 text-wrap text-start"><i class="bi bi-signpost-split me-1"></i>${cliente.referencias}</span>`
                     : '';
 
                 newTr.innerHTML = `
                     <td>
                         <strong class="text-dark d-block">${cliente.nombre}</strong>
-                        <small class="text-muted d-block">${cliente.calle || ''}</small>
+                        <small class="text-muted d-block">${dirCompleta}</small>
+                        ${cliente.telefono ? `<small class="text-muted d-md-none d-block"><i class="bi bi-telephone me-1"></i>${cliente.telefono}</small>` : ''}
                         ${badgeRef}
                     </td>
-                    <td class="small">${ubicacionTexto}</td>
-                    <td class="small text-muted">${cliente.telefono || 'Sin Teléfono'}</td>
-                    <td class="text-end pe-3">
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold" onclick="setCliente('${cliente.id}', '${cliente.nombre.replace(/'/g, "\\'")}', '${refEsc}')">
-                            <i class="bi bi-check2 me-1"></i> Seleccionar
+                    <td class="small d-none d-sm-table-cell">${ubicacionTexto}</td>
+                    <td class="small text-muted d-none d-md-table-cell">${cliente.telefono || 'Sin Teléfono'}</td>
+                    <td class="text-end pe-2">
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 py-2 py-md-1 fw-semibold" onclick="setCliente('${cliente.id}', '${cliente.nombre.replace(/'/g, "\\'")}', '${refEsc}')">
+                            <i class="bi bi-check2 me-1"></i> Elegir
                         </button>
                     </td>
                 `;

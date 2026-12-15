@@ -1,0 +1,10 @@
+{
+  "name": "Cobranza - Muebles Hernandez",
+  "short_name": "Mi Ruta MH",
+  "start_url": "/sistema/public/cobrador/mi-ruta",
+  "scope": "/sistema/public/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#0d6efd",
+  "orientation": "portrait"
+}

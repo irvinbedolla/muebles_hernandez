@@ -3,21 +3,35 @@
 @section('title', 'Mi Ruta de Cobro - Muebles Hernandez')
 
 @section('content')
-<div class="container-fluid px-1 px-md-2">
-    
-    <!-- BARRA DE ESTADO DE CONEXIÓN Y SINCRONIZACIÓN DINÁMICA -->
+<div class="container-fluid px-1 px-md-2 pb-5">
+
+    <!-- BARRA DE ESTADO DE CONEXIÓN Y CORTE RÁPIDO -->
     <div class="card border-0 shadow-sm rounded-4 mb-3" id="card_conexion_status">
-        <div class="card-body p-3 d-flex align-items-center justify-content-between">
-            <div class="d-flex align-items-center">
-                <span id="dot_conexion" class="spinner-grow spinner-grow-sm text-success me-2" role="status"></span>
-                <div>
-                    <strong class="d-block lh-1 text-dark" id="txt_conexion">En línea (Conectado)</strong>
-                    <small class="text-muted" id="txt_pendientes_sync">0 cobros pendientes por sincronizar</small>
+        <div class="card-body p-3">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center">
+                    <span id="dot_conexion" class="spinner-grow spinner-grow-sm text-success me-2" role="status"></span>
+                    <div>
+                        <strong class="d-block lh-1 text-dark" id="txt_conexion">En línea (Sincronización automática)</strong>
+                        <small class="text-muted" id="txt_pendientes_sync">Todo guardado en el sistema</small>
+                    </div>
+                </div>
+                <button type="button" id="btn_sync_manual" class="btn btn-sm btn-outline-primary rounded-3 fw-bold" onclick="sincronizarAbonos(false)">
+                    <i class="bi bi-cloud-arrow-up me-1"></i> Enviar ahora
+                </button>
+            </div>
+
+            <!-- Resumen rápido del cobrador en calle -->
+            <div class="row g-2 mt-2 pt-2 border-top text-center">
+                <div class="col-6">
+                    <small class="text-muted d-block" style="font-size: 0.72rem;">COBRADO EN ESTA RUTA</small>
+                    <strong class="text-success fs-6" id="lbl_total_cobrado_hoy">$0.00</strong>
+                </div>
+                <div class="col-6 border-start">
+                    <small class="text-muted d-block" style="font-size: 0.72rem;">POR COBRAR HOY</small>
+                    <strong class="text-primary fs-6" id="lbl_total_pendiente_hoy">$0.00</strong>
                 </div>
             </div>
-            <button type="button" class="btn btn-sm btn-primary rounded-3 fw-bold shadow-sm" onclick="sincronizarAbonosManual()">
-                <i class="bi bi-arrow-repeat me-1"></i> Sincronizar
-            </button>
         </div>
     </div>
 
@@ -34,11 +48,14 @@
     <div class="mb-3">
         <div class="input-group shadow-sm rounded-4 overflow-hidden">
             <span class="input-group-text bg-white border-0 text-muted"><i class="bi bi-search"></i></span>
-            <input type="text" id="input_buscar_ruta_movil" class="form-control border-0 py-2" placeholder="Buscar cliente, folio, colonia o señas..." onkeyup="filtrarTarjetasMovil()">
+            <input type="text" id="input_buscar_ruta_movil" class="form-control border-0 py-2" placeholder="Buscar cliente, folio, colonia o señas..." oninput="filtrarTarjetasMovil()">
+            <button type="button" id="btn_clear_search" class="btn bg-white border-0 text-muted d-none" onclick="limpiarBuscadorMovil()">
+                <i class="bi bi-x-circle-fill"></i>
+            </button>
         </div>
     </div>
 
-    <!-- PESTAÑAS / NAVEGACIÓN: HOY vs ATRASADOS vs VISITADOS -->
+    <!-- PESTAÑAS / NAVEGACIÓN -->
     <ul class="nav nav-pills nav-fill bg-white p-1 rounded-4 shadow-sm mb-3 border" id="pills-tab" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link active rounded-3 fw-bold py-2 px-2 small" id="tab-hoy-tab" data-bs-toggle="pill" data-bs-target="#tab-hoy" type="button" role="tab">
@@ -62,18 +79,16 @@
         <div class="tab-pane fade show active" id="tab-hoy" role="tabpanel">
             <div class="row g-2" id="contenedor_hoy"></div>
         </div>
-
         <div class="tab-pane fade" id="tab-atrasados" role="tabpanel">
             <div class="row g-2" id="contenedor_atrasados"></div>
         </div>
-
         <div class="tab-pane fade" id="tab-cubiertos" role="tabpanel">
             <div class="row g-2" id="contenedor_cubiertos"></div>
         </div>
     </div>
 </div>
 
-<!-- MODAL MÓVIL PARA CAPTURAR EL ABONO Y GPS -->
+<!-- MODAL MÓVIL PARA CAPTURAR EL ABONO -->
 <div class="modal fade" id="modalCapturaCobro" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
@@ -81,13 +96,12 @@
                 <h5 class="modal-title fw-bold text-dark">Registrar Visita / Pago</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            
+
             <div class="modal-body p-4">
                 <div class="p-3 bg-light rounded-3 mb-3 border">
                     <small class="text-muted fw-bold d-block">CLIENTE:</small>
-                    <strong class="text-dark d-block text-truncate" id="lbl_modal_cliente">---</strong>
+                    <strong class="text-dark d-block" id="lbl_modal_cliente">---</strong>
 
-                    <!-- Pistas / Señas del Domicilio -->
                     <div id="contenedor_modal_referencias" class="mt-2 pt-2 border-top" style="display: none;">
                         <span class="badge text-dark border text-wrap text-start px-2 py-1" style="background-color: #F7F3E8; border-color: #8E5B32 !important;">
                             <i class="bi bi-signpost-split-fill me-1" style="color: #8E5B32;"></i>
@@ -97,38 +111,33 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label fw-bold text-muted small">Estatus de la Visita:</label>
+                    <label class="form-label fw-bold text-muted small">¿Qué pasó en la visita?</label>
                     <select id="modal_select_status" class="form-select form-select-lg border-2" onchange="toggleMontoInput(this.value)">
                         @if(auth()->user()->tienePermiso('cobranza.register'))
-                            <option value="Cobrado">🟢 Cobrado (Abono Recibido)</option>
+                            <option value="Cobrado">🟢 Sí abonó (Cobrado)</option>
                         @endif
-                        <option value="No_Encontrado">🟠 No Se Encontró el Cliente</option>
-                        <option value="Promesa_Pago">🔵 Promesa de Pago</option>
+                        <option value="No_Encontrado">🟠 No estaba en casa</option>
+                        <option value="Promesa_Pago">🔵 Prometió pagar otro día</option>
                     </select>
                 </div>
 
                 @if(auth()->user()->tienePermiso('cobranza.register'))
                     <div class="mb-3" id="div_monto_input">
-                        <label class="form-label fw-bold text-muted small">Monto Recibido ($):</label>
-                        <input type="number" step="0.01" id="modal_input_monto" class="form-control form-control-lg border-2 text-success fw-bold" placeholder="0.00">
+                        <label class="form-label fw-bold text-muted small">¿Cuánto entregó? ($):</label>
+                        <input type="number" inputmode="decimal" step="0.01" id="modal_input_monto" class="form-control form-control-lg border-2 text-success fw-bold fs-4" placeholder="0.00">
                     </div>
                 @endif
 
-                <div class="mb-3">
-                    <label class="form-label fw-bold text-muted small">Observaciones / Notas:</label>
-                    <textarea id="modal_input_obs" class="form-control border-2" rows="2" placeholder="Ej. Prometió abonar el próximo viernes..."></textarea>
-                </div>
-
-                <div class="alert alert-light border rounded-3 small text-muted d-flex align-items-center mb-0">
-                    <i class="bi bi-geo-alt-fill text-danger fs-5 me-2"></i>
-                    <span>Se registrará la ubicación GPS exacta al confirmar.</span>
+                <div class="mb-0">
+                    <label class="form-label fw-bold text-muted small">Nota rápida (opcional):</label>
+                    <textarea id="modal_input_obs" class="form-control border-2" rows="2" placeholder="Ej. Pasa el viernes por la tarde..."></textarea>
                 </div>
             </div>
 
             <div class="modal-footer border-top-0 pt-0">
                 <button type="button" class="btn btn-light rounded-3 fw-bold" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-primary rounded-3 px-4 fw-bold shadow-sm" id="btn_guardar_cobro" onclick="guardarCobroLocal()">
-                    <i class="bi bi-check-circle me-1"></i> Guardar Registro
+                <button type="button" class="btn btn-success rounded-3 px-4 fw-bold shadow-sm py-2" id="btn_guardar_cobro" onclick="guardarCobroInstantaneo()">
+                    <i class="bi bi-check-circle me-1"></i> Guardar
                 </button>
             </div>
         </div>
@@ -136,21 +145,34 @@
 </div>
 
 <script>
+
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register("{{ asset('sw-cobrador.js') }}", {
+                scope: '/sistema/public/'
+            })
+            .catch(err => console.warn('SW no registrado:', err));
+        });
+    }
+    
     let db;
     let ventaActiva = null;
     let clienteActivo = null;
+    let sincronizandoAhora = false;
 
     const puedeCobrar = @json(auth()->user()->tienePermiso('cobranza.register'));
     const cuentasHoySrv = @json($cuentasHoy ?? []);
     const cuentasAtrasadasSrv = @json($cuentasAtrasadas ?? []);
 
-    // Unificamos etiquetando el grupo de origen ('hoy' o 'atrasados')
     const cuentasServidor = [
         ...cuentasHoySrv.map(c => ({ ...c, _grupo: 'hoy' })),
         ...cuentasAtrasadasSrv.map(c => ({ ...c, _grupo: 'atrasados' }))
     ];
 
-    window.addEventListener('online', actualizarIndicadorRed);
+    window.addEventListener('online', () => {
+        actualizarIndicadorRed();
+        sincronizarAbonos(true); // Envío automático silencioso al recuperar señal
+    });
     window.addEventListener('offline', actualizarIndicadorRed);
 
     function actualizarIndicadorRed() {
@@ -158,17 +180,17 @@
         const dotConn = document.getElementById('dot_conexion');
 
         if (navigator.onLine) {
-            txtConn.innerText = 'En línea (Conectado)';
+            txtConn.innerText = 'En línea (Envío automático activo)';
             txtConn.className = 'd-block lh-1 text-dark';
             dotConn.className = 'spinner-grow spinner-grow-sm text-success me-2';
         } else {
-            txtConn.innerText = 'Sin Conexión (Modo Offline)';
-            txtConn.className = 'd-block lh-1 text-danger fw-bold';
-            dotConn.className = 'spinner-grow spinner-grow-sm text-danger me-2';
+            txtConn.innerText = 'Sin señal (Guardando en el teléfono)';
+            txtConn.className = 'd-block lh-1 text-warning fw-bold';
+            dotConn.className = 'spinner-grow spinner-grow-sm text-warning me-2';
         }
     }
 
-    const request = indexedDB.open("MueblesHernandezCobrosDB", 5);
+    const request = indexedDB.open("MueblesHernandezCobrosDB", 6);
 
     request.onupgradeneeded = function(e) {
         db = e.target.result;
@@ -185,32 +207,51 @@
         actualizarIndicadorRed();
         inicializarModuloRuta();
         actualizarConteoPendientesOffline();
+        if (navigator.onLine) {
+            sincronizarAbonos(true);
+        }
     };
 
     function inicializarModuloRuta() {
-        if (navigator.onLine && Array.isArray(cuentasServidor)) {
-            const tx = db.transaction(["ruta_cache"], "readwrite");
-            tx.objectStore("ruta_cache").put({ id: "cuentas_ruta", datos: cuentasServidor });
-            
-            tx.oncomplete = function() {
-                renderizarListaClientes(cuentasServidor);
-            };
-        } else {
-            const tx = db.transaction(["ruta_cache"], "readonly");
-            const req = tx.objectStore("ruta_cache").get("cuentas_ruta");
-            
-            req.onsuccess = function() {
-                if (req.result && req.result.datos) {
-                    renderizarListaClientes(req.result.datos);
-                } else {
-                    document.getElementById('contenedor_hoy').innerHTML = `
-                        <div class="col-12 text-center py-4 text-muted">
-                            <i class="bi bi-wifi-off fs-1 d-block mb-2 text-secondary"></i>
-                            Sin datos en caché local. Conéctese a internet para descargar su ruta.
-                        </div>`;
-                }
-            };
-        }
+        const txRead = db.transaction(["ruta_cache"], "readonly");
+        const reqRead = txRead.objectStore("ruta_cache").get("cuentas_ruta");
+
+        reqRead.onsuccess = function() {
+            const cachePrevio = (reqRead.result && Array.isArray(reqRead.result.datos)) ? reqRead.result.datos : [];
+
+            if (navigator.onLine && Array.isArray(cuentasServidor)) {
+                // Conservar visitas locales ya capturadas antes de sobrescribir caché del servidor
+                const mapVisitados = {};
+                cachePrevio.forEach(item => {
+                    if (item._visitado) {
+                        mapVisitados[item.venta_id] = {
+                            _visitado: true,
+                            _status_local: item._status_local,
+                            _monto_local: item._monto_local || 0
+                        };
+                    }
+                });
+
+                const fusionados = cuentasServidor.map(c => {
+                    if (mapVisitados[c.venta_id]) {
+                        return { ...c, ...mapVisitados[c.venta_id] };
+                    }
+                    return c;
+                });
+
+                const txWrite = db.transaction(["ruta_cache"], "readwrite");
+                txWrite.objectStore("ruta_cache").put({ id: "cuentas_ruta", datos: fusionados });
+                txWrite.oncomplete = () => renderizarListaClientes(fusionados);
+            } else if (cachePrevio.length > 0) {
+                renderizarListaClientes(cachePrevio);
+            } else {
+                document.getElementById('contenedor_hoy').innerHTML = `
+                    <div class="col-12 text-center py-4 text-muted">
+                        <i class="bi bi-wifi-off fs-1 d-block mb-2 text-secondary"></i>
+                        Sin ruta descargada. Conéctate a Wi-Fi o datos una vez para descargar tus clientes del día.
+                    </div>`;
+            }
+        };
     }
 
     function renderizarListaClientes(listaCuentas) {
@@ -225,8 +266,7 @@
         document.getElementById('lbl_total_clientes').innerText = `${listaCuentas.length} Clientes`;
 
         const tx = db.transaction(["cobros_pendientes"], "readonly");
-        const store = tx.objectStore("cobros_pendientes");
-        const getAllReq = store.getAll();
+        const getAllReq = tx.objectStore("cobros_pendientes").getAll();
 
         getAllReq.onsuccess = function() {
             const cobrosLocales = {};
@@ -237,6 +277,8 @@
             let countHoy = 0;
             let countAtrasados = 0;
             let countCubiertos = 0;
+            let totalCobradoHoy = 0;
+            let totalPendienteHoy = 0;
 
             listaCuentas.forEach(cta => {
                 const local = cobrosLocales[cta.venta_id];
@@ -244,14 +286,24 @@
                 const esAtrasado = (cta._grupo === 'atrasados');
                 const diasAtraso = parseInt(cta.dias_atraso || 0);
 
+                if (local && local.status === 'Cobrado') {
+                    totalCobradoHoy += parseFloat(local.monto || 0);
+                } else if (cta._visitado && cta._status_local === 'Cobrado') {
+                    totalCobradoHoy += parseFloat(cta._monto_local || 0);
+                } else if (!estaCubierto && !esAtrasado) {
+                    totalPendienteHoy += parseFloat(cta.pago_cuota || 0);
+                }
+
                 let statusMostrar = 'Toca Hoy';
                 let badgeClass = 'bg-primary bg-opacity-10 text-primary border-primary';
 
                 if (local) {
-                    statusMostrar = `${local.status} (Offline)`;
+                    statusMostrar = `${local.status === 'Cobrado' ? 'Cobrado $' + parseFloat(local.monto).toFixed(2) : local.status} (En teléfono)`;
                     badgeClass = 'bg-warning text-dark border-warning';
                 } else if (cta._visitado) {
-                    statusMostrar = cta._status_local || 'Visitado';
+                    statusMostrar = cta._status_local === 'Cobrado'
+                        ? `Cobrado $${parseFloat(cta._monto_local || 0).toFixed(2)} ✓`
+                        : (cta._status_local || 'Visitado ✓');
                     badgeClass = 'bg-success text-white';
                 } else if (esAtrasado) {
                     statusMostrar = `Atrasado ${diasAtraso} ${diasAtraso === 1 ? 'día' : 'días'}`;
@@ -303,10 +355,17 @@
                                 </div>
                             </div>
 
-                            <button type="button" class="btn ${estaCubierto ? 'btn-outline-secondary' : 'btn-success'} w-100 rounded-3 fw-bold py-2 shadow-sm"
-                                onclick="abrirModalRegistrarCobro('${cta.venta_id}', '${cta.cliente_id || ''}', '${nombreSeguro}', '${cta.saldo_restante}', '${cta.pago_cuota}', '${referenciasSeguras}')">
-                                <i class="bi bi-cash-coin me-1"></i> ${estaCubierto ? 'Modificar Registro' : (puedeCobrar ? 'Registrar Cobro / Visita' : 'Registrar Visita')}
-                            </button>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn ${estaCubierto ? 'btn-outline-secondary' : 'btn-success'} flex-grow-1 rounded-3 fw-bold py-2 shadow-sm"
+                                    onclick="abrirModalRegistrarCobro('${cta.venta_id}', '${cta.cliente_id || ''}', '${nombreSeguro}', '${cta.saldo_restante}', '${cta.pago_cuota}', '${referenciasSeguras}')">
+                                    <i class="bi bi-cash-coin me-1"></i> ${estaCubierto ? 'Corregir Registro' : (puedeCobrar ? 'Registrar Cobro / Visita' : 'Registrar Visita')}
+                                </button>
+                                ${local ? `
+                                    <button type="button" class="btn btn-outline-danger rounded-3 px-3" title="Cancelar registro antes de enviar" onclick="eliminarCobroLocal('${cta.venta_id}')">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
                         </div>
                     </div>
                 `;
@@ -326,9 +385,11 @@
             document.getElementById('cnt_hoy').innerText = countHoy;
             document.getElementById('cnt_atrasados').innerText = countAtrasados;
             document.getElementById('cnt_cubiertos').innerText = countCubiertos;
+            document.getElementById('lbl_total_cobrado_hoy').innerText = `$${totalCobradoHoy.toFixed(2)}`;
+            document.getElementById('lbl_total_pendiente_hoy').innerText = `$${totalPendienteHoy.toFixed(2)}`;
 
             if (countHoy === 0) {
-                contenedorHoy.innerHTML = `<div class="col-12 text-center py-4 text-success fw-bold"><i class="bi bi-check-circle-fill fs-2 d-block mb-2"></i>¡No tienes cobros pendientes programados para hoy!</div>`;
+                contenedorHoy.innerHTML = `<div class="col-12 text-center py-4 text-success fw-bold"><i class="bi bi-check-circle-fill fs-2 d-block mb-2"></i>¡Listo! Ya cubriste todos los cobros de hoy.</div>`;
             }
             if (countAtrasados === 0) {
                 contenedorAtrasados.innerHTML = `<div class="col-12 text-center py-4 text-muted">No tienes cuentas atrasadas pendientes.</div>`;
@@ -342,23 +403,45 @@
     }
 
     function filtrarTarjetasMovil() {
-        const q = (document.getElementById('input_buscar_ruta_movil')?.value || '').toLowerCase().trim();
+        const input = document.getElementById('input_buscar_ruta_movil');
+        const btnClear = document.getElementById('btn_clear_search');
+        const q = (input?.value || '').toLowerCase().trim();
+
+        if (btnClear) btnClear.classList.toggle('d-none', q.length === 0);
+
         document.querySelectorAll('.tarjeta-ruta-movil').forEach(card => {
             const texto = card.getAttribute('data-search') || '';
             card.style.display = texto.includes(q) ? '' : 'none';
         });
     }
 
-    function guardarCobroLocal() {
-        const btn = document.getElementById('btn_guardar_cobro');
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Obteniendo GPS...';
+    function limpiarBuscadorMovil() {
+        const input = document.getElementById('input_buscar_ruta_movil');
+        if (input) {
+            input.value = '';
+            filtrarTarjetasMovil();
+        }
+    }
 
+    function generarUUID() {
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+            const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+            return v.toString(16);
+        });
+    }
+
+    // Guarda al instante sin hacer esperar al cobrador por el GPS
+    function guardarCobroInstantaneo() {
         const status = document.getElementById('modal_select_status').value;
         const inputMonto = document.getElementById('modal_input_monto');
         const monto = (status === 'Cobrado' && puedeCobrar && inputMonto) ? parseFloat(inputMonto.value || 0) : 0;
         const obs = document.getElementById('modal_input_obs').value;
-        
+
+        if (status === 'Cobrado' && monto <= 0) {
+            alert('Por favor escribe un monto mayor a $0.00');
+            return;
+        }
+
         const ahora = new Date();
         const fechaFormateada = ahora.getFullYear() + '-' +
             String(ahora.getMonth() + 1).padStart(2, '0') + '-' +
@@ -367,56 +450,38 @@
             String(ahora.getMinutes()).padStart(2, '0') + ':' +
             String(ahora.getSeconds()).padStart(2, '0');
 
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(
-                function(position) {
-                    const coords = position.coords.latitude + ',' + position.coords.longitude;
-                    finalizarGuardadoLocal(status, monto, obs, fechaFormateada, coords);
-                },
-                function() {
-                    finalizarGuardadoLocal(status, monto, obs, fechaFormateada, null);
-                },
-                { enableHighAccuracy: true, timeout: 5000 }
-            );
-        } else {
-            finalizarGuardadoLocal(status, monto, obs, fechaFormateada, null);
-        }
-    }
-
-    function finalizarGuardadoLocal(status, monto, obs, fechaFormateada, gpsCoords) {
+        const ventaIdActual = ventaActiva;
         const registro = {
-            venta_id: ventaActiva,
+            venta_id: ventaIdActual,
             cliente_id: clienteActivo,
+            offline_uuid: generarUUID(),
             monto: monto,
             status: status,
             observaciones: obs,
             fecha_local: fechaFormateada,
-            coordenadas_gps: gpsCoords
+            coordenadas_gps: null
         };
 
+        // 1. Guardar inmediatamente en IndexedDB
         const tx = db.transaction(["cobros_pendientes", "ruta_cache"], "readwrite");
         tx.objectStore("cobros_pendientes").put(registro);
 
         const storeCache = tx.objectStore("ruta_cache");
         const reqCache = storeCache.get("cuentas_ruta");
-
         reqCache.onsuccess = function() {
             if (reqCache.result && reqCache.result.datos) {
                 let listaActual = reqCache.result.datos;
-                let cuenta = listaActual.find(c => c.venta_id === ventaActiva);
+                let cuenta = listaActual.find(c => c.venta_id === ventaIdActual);
                 if (cuenta) {
                     cuenta._visitado = true;
                     cuenta._status_local = status;
+                    cuenta._monto_local = monto;
                     storeCache.put({ id: "cuentas_ruta", datos: listaActual });
                 }
             }
         };
 
         tx.oncomplete = function() {
-            const btn = document.getElementById('btn_guardar_cobro');
-            btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-circle me-1"></i> Guardar Registro';
-
             const modalEl = document.getElementById('modalCapturaCobro');
             const modalInst = bootstrap.Modal.getInstance(modalEl);
             if (modalInst) modalInst.hide();
@@ -431,9 +496,63 @@
                 }
             };
 
-            if (navigator.onLine) {
-                sincronizarAbonosManual();
+            // 2. Obtener GPS en segundo plano sin bloquear al cobrador
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    function(pos) {
+                        const coords = pos.coords.latitude + ',' + pos.coords.longitude;
+                        const txGps = db.transaction(["cobros_pendientes"], "readwrite");
+                        const st = txGps.objectStore("cobros_pendientes");
+                        const getReg = st.get(ventaIdActual);
+                        getReg.onsuccess = function() {
+                            if (getReg.result) {
+                                getReg.result.coordenadas_gps = coords;
+                                st.put(getReg.result);
+                            }
+                            if (navigator.onLine) sincronizarAbonos(true);
+                        };
+                    },
+                    function() {
+                        if (navigator.onLine) sincronizarAbonos(true);
+                    },
+                    { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 }
+                );
+            } else if (navigator.onLine) {
+                sincronizarAbonos(true);
             }
+        };
+    }
+
+    function eliminarCobroLocal(ventaId) {
+        if (!confirm('¿Deseas cancelar este registro antes de enviarlo al servidor?')) return;
+
+        const tx = db.transaction(["cobros_pendientes", "ruta_cache"], "readwrite");
+        tx.objectStore("cobros_pendientes").delete(ventaId);
+
+        const storeCache = tx.objectStore("ruta_cache");
+        const reqCache = storeCache.get("cuentas_ruta");
+        reqCache.onsuccess = function() {
+            if (reqCache.result && reqCache.result.datos) {
+                let listaActual = reqCache.result.datos;
+                let cuenta = listaActual.find(c => c.venta_id === ventaId);
+                if (cuenta) {
+                    delete cuenta._visitado;
+                    delete cuenta._status_local;
+                    delete cuenta._monto_local;
+                    storeCache.put({ id: "cuentas_ruta", datos: listaActual });
+                }
+            }
+        };
+
+        tx.oncomplete = function() {
+            actualizarConteoPendientesOffline();
+            const txRead = db.transaction(["ruta_cache"], "readonly");
+            const reqRead = txRead.objectStore("ruta_cache").get("cuentas_ruta");
+            reqRead.onsuccess = function() {
+                if (reqRead.result && reqRead.result.datos) {
+                    renderizarListaClientes(reqRead.result.datos);
+                }
+            };
         };
     }
 
@@ -488,23 +607,32 @@
         countRequest.onsuccess = function() {
             const total = countRequest.result || 0;
             const txtPendientes = document.getElementById('txt_pendientes_sync');
+            const btnSync = document.getElementById('btn_sync_manual');
+
             if (txtPendientes) {
-                txtPendientes.innerText = `${total} cobros pendientes por sincronizar`;
+                if (total === 0) {
+                    txtPendientes.innerText = '✓ Todo enviado al sistema';
+                    txtPendientes.className = 'text-success fw-semibold';
+                } else {
+                    txtPendientes.innerText = `⏳ ${total} ${total === 1 ? 'registro guardado' : 'registros guardados'} en este teléfono`;
+                    txtPendientes.className = 'text-warning text-dark fw-bold';
+                }
+            }
+            if (btnSync) {
+                btnSync.classList.toggle('btn-warning', total > 0);
+                btnSync.classList.toggle('btn-outline-primary', total === 0);
             }
         };
     }
 
-    function sincronizarAbonosManual() {
-        if (!navigator.onLine) {
-            if (typeof Swal !== 'undefined') {
-                Swal.fire('Sin Conexión', 'Debes estar conectado a internet/Wi-Fi para sincronizar.', 'warning');
-            } else {
-                alert('Sin conexión a internet.');
+    // Sincronización silenciosa en segundo plano (sin recargar la página)
+    function sincronizarAbonos(silencioso = true) {
+        if (!navigator.onLine || !db || sincronizandoAhora) {
+            if (!navigator.onLine && !silencioso && typeof Swal !== 'undefined') {
+                Swal.fire('Sin señal', 'No te preocupes, tus cobros están seguros en el teléfono y se enviarán solos cuando tengas internet.', 'info');
             }
             return;
         }
-
-        if (!db) return;
 
         const tx = db.transaction(["cobros_pendientes"], "readonly");
         const getAllReq = tx.objectStore("cobros_pendientes").getAll();
@@ -513,17 +641,15 @@
             const abonosPendientes = getAllReq.result;
 
             if (!abonosPendientes || abonosPendientes.length === 0) {
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire('Sincronización', 'No hay cobros pendientes por enviar.', 'info');
-                } else {
-                    alert('No hay cobros pendientes por sincronizar.');
+                if (!silencioso && typeof Swal !== 'undefined') {
+                    Swal.fire('Al día', 'Todos tus cobros ya están enviados en el sistema.', 'success');
                 }
                 return;
             }
 
-            if (typeof mostrarCargando === 'function') {
-                mostrarCargando('Sincronizando cobros...', 'Enviando ' + abonosPendientes.length + ' registros al servidor.');
-            }
+            sincronizandoAhora = true;
+            const txtPendientes = document.getElementById('txt_pendientes_sync');
+            if (txtPendientes) txtPendientes.innerText = 'Enviando cobros al servidor...';
 
             fetch(`{{ route('cobrador.sincronizar') }}`, {
                 method: 'POST',
@@ -543,34 +669,31 @@
                 return data;
             })
             .then(data => {
-                if (typeof ocultarCargando === 'function') ocultarCargando();
-
+                sincronizandoAhora = false;
                 if (data && (data.status === 'success' || data.success)) {
-                    const transaction = db.transaction(["cobros_pendientes", "ruta_cache"], "readwrite");
+                    const transaction = db.transaction(["cobros_pendientes"], "readwrite");
                     transaction.objectStore("cobros_pendientes").clear();
-                    transaction.objectStore("ruta_cache").delete("cuentas_ruta");
 
                     transaction.oncomplete = function() {
                         actualizarConteoPendientesOffline();
-                        if (typeof Swal !== 'undefined') {
-                            Swal.fire('¡Sincronizado!', 'Los cobros se han guardado con éxito en el servidor.', 'success').then(() => {
-                                window.location.reload();
-                            });
-                        } else {
-                            alert('¡Cobros sincronizados con éxito!');
-                            window.location.reload();
+                        const txRead = db.transaction(["ruta_cache"], "readonly");
+                        const reqRead = txRead.objectStore("ruta_cache").get("cuentas_ruta");
+                        reqRead.onsuccess = function() {
+                            if (reqRead.result && reqRead.result.datos) {
+                                renderizarListaClientes(reqRead.result.datos);
+                            }
+                        };
+                        if (!silencioso && typeof Swal !== 'undefined') {
+                            Swal.fire('¡Enviado!', 'Todos los cobros se registraron en el sistema.', 'success');
                         }
                     };
-                } else {
-                    alert('Atención: ' + (data.message || 'No se pudo completar la sincronización.'));
                 }
             })
             .catch(err => {
-                if (typeof ocultarCargando === 'function') ocultarCargando();
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire('Error de Sincronización', err.message || 'Ocurrió un problema al enviar los datos.', 'error');
-                } else {
-                    alert('Error al sincronizar: ' + err.message);
+                sincronizandoAhora = false;
+                actualizarConteoPendientesOffline();
+                if (!silencioso && typeof Swal !== 'undefined') {
+                    Swal.fire('Error al enviar', err.message || 'Se volverá a intentar automáticamente.', 'error');
                 }
             });
         };

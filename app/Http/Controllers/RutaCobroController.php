@@ -409,9 +409,26 @@ class RutaCobroController extends Controller
                 }
 
                 if (!empty($gpsCoords) && $venta->cliente_id) {
-                    Cliente::where('id', $venta->cliente_id)->update([
-                        'cliente_ubicacion' => $gpsCoords
-                    ]);
+                    $datosGps = [];
+                    if (Schema::hasColumn('clientes', 'ubicacion')) {
+                        $datosGps['ubicacion'] = $gpsCoords;
+                    } elseif (Schema::hasColumn('clientes', 'cliente_ubicacion')) {
+                        $datosGps['cliente_ubicacion'] = $gpsCoords;
+                    }
+
+                    $partes = explode(',', $gpsCoords);
+                    if (count($partes) === 2) {
+                        if (Schema::hasColumn('clientes', 'latitud')) {
+                            $datosGps['latitud'] = trim($partes[0]);
+                        }
+                        if (Schema::hasColumn('clientes', 'longitud')) {
+                            $datosGps['longitud'] = trim($partes[1]);
+                        }
+                    }
+
+                    if (!empty($datosGps)) {
+                        Cliente::where('id', $venta->cliente_id)->update($datosGps);
+                    }
                 }
 
                 if ($montoAbono > 0 && $statusItem === 'Cobrado') {

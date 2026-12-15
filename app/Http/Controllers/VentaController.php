@@ -1051,7 +1051,7 @@ class VentaController extends Controller
     public function edit($id)
     {
         $usuarioLogueado = auth()->user();
-        $esAdmin = $usuarioLogueado->hasRole('admin') || $usuarioLogueado->role === 1;
+        $esAdmin = $usuarioLogueado->isAdmin();
 
         $ventaEditar = Venta::with(['detalles.articulo.precios', 'cliente', 'vendedor', 'cobrador'])->findOrFail($id);
 
@@ -1063,7 +1063,20 @@ class VentaController extends Controller
         $nuevoFolio         = $ventaEditar->folio;
         $vendedorIdEfectivo = $ventaEditar->vendedor_id;
 
-        $clientes   = Cliente::where('status', 'Activo')->orderBy('nombre')->get();
+        $hasReferencias = Schema::hasColumn('clientes', 'referencias');
+        $columnasCliente = ['id', 'nombre', 'telefono', 'calle', 'colonia', 'ciudad'];
+        if ($hasReferencias) {
+            $columnasCliente[] = 'referencias';
+        }
+
+        $clientes = DB::table('clientes')
+            ->select($columnasCliente)
+            ->where('status', 'Activo')
+            ->whereNull('deleted_at')
+            ->orderBy('nombre')
+            ->limit(30)
+            ->get();
+
         $cobradores = User::where('is_active', true)->orderBy('username')->get();
         $vendedores = User::where('is_active', true)->orderBy('username')->get();
 
@@ -1092,15 +1105,16 @@ class VentaController extends Controller
             $artStock = $articulosEnStock->firstWhere('id', $det->articulo_id);
             $artModel = $det->articulo;
             return [
-                'id'              => $det->articulo_id,
-                'nombre'          => $det->nombre_articulo ?? ($artModel->nombre ?? 'Artículo'),
-                'pcompra'         => floatval($artModel->pcompra ?? 0),
-                'pcontado'        => floatval($artModel->pcontado ?? $det->precio_unitario),
-                'precios_credito' => $artModel ? $artModel->precios : [],
-                'cantidad'        => (int) $det->cantidad,
-                'n_serie'         => $det->numero_serie ?? '',
-                'descuento'       => floatval($det->descuento ?? 0),
-                'stock_max'       => $artStock ? (int) $artStock->stock_vendedor : (int) $det->cantidad,
+                'id'                       => $det->articulo_id,
+                'nombre'                   => $det->nombre_articulo ?? ($artModel->nombre ?? 'Artículo'),
+                'pcompra'                  => floatval($artModel->pcompra ?? 0),
+                'pcontado'                 => floatval($artModel->pcontado ?? $det->precio_unitario),
+                'precio_unitario_original' => floatval($det->precio_unitario),
+                'precios_credito'          => $artModel ? $artModel->precios : [],
+                'cantidad'                 => (int) $det->cantidad,
+                'n_serie'                  => $det->numero_serie ?? '',
+                'descuento'                => floatval($det->descuento ?? 0),
+                'stock_max'                => $artStock ? (int) $artStock->stock_vendedor : (int) $det->cantidad,
             ];
         })->values();
 
@@ -1285,6 +1299,10 @@ class VentaController extends Controller
 
             $nuevoSaldo = max(0, $nuevoTotal - $nuevoAnticipo - floatval($abonosPosteriores));
 
+            // Solo actualizar la próxima fecha de cobro si realmente cambiaron la fecha de primer pago
+            $primerPagoAnterior = $venta->fecha_primer_pago ? Carbon::parse($venta->fecha_primer_pago)->format('Y-m-d') : null;
+            $primerPagoNuevo    = $request->fecha_primer_pago ?? $primerPagoAnterior;
+
             $venta->cliente_id        = $request->cliente_id;
             $venta->vendedor_id       = $vendedorNuevoId;
             $venta->cobrador_id       = $request->cobrador_id ?? null;
@@ -1299,19 +1317,25 @@ class VentaController extends Controller
             $venta->frecuencia_dias   = ($request->frecuencia_nombre === 'Quincenal') ? 15 : (($request->frecuencia_nombre === 'Mensual') ? 30 : 7);
             $venta->num_pagos         = $request->num_pagos ?? $venta->num_pagos;
             $venta->pago_cuota        = $request->cuota_pago ?? $venta->pago_cuota;
-            $venta->fecha_primer_pago = $request->fecha_primer_pago ?? $venta->fecha_primer_pago;
-            $venta->fecha_final_pago  = $request->fecha_primer_pago ?? $venta->fecha_final_pago;
+            $venta->fecha_primer_pago = $primerPagoNuevo;
+
+            if ($primerPagoNuevo !== $primerPagoAnterior || empty($venta->fecha_proximo_pago)) {
+                $venta->fecha_proximo_pago = $primerPagoNuevo;
+                if (Schema::hasColumn('ventas', 'fecha_final_pago')) {
+                    $venta->fecha_final_pago = $primerPagoNuevo;
+                }
+            }
+
             $venta->dia_semana        = $request->dia_semana ?? $venta->dia_semana;
             $venta->status            = ($request->tipo_venta === 'Contado' || $nuevoSaldo <= 0) ? 'Pagado' : 'Pendiente';
-            
+
             $plazoPromo = $request->filled('plazo_promocion_meses') ? intval($request->plazo_promocion_meses) : null;
             $venta->plazo_promocion_meses  = ($request->tipo_venta === 'Credito' && $plazoPromo && $plazoPromo < intval($venta->num_pagos)) ? $plazoPromo : null;
             $venta->fecha_limite_promocion = $venta->plazo_promocion_meses
                 ? Carbon::parse($fechaVenta)->addMonths($venta->plazo_promocion_meses)->format('Y-m-d')
                 : null;
             $venta->mostrar_tabla_ticket   = $request->boolean('mostrar_tabla_ticket', true) ? 1 : 0;
-            
-            
+
             $venta->save();
 
             DB::commit();
