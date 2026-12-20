@@ -41,13 +41,18 @@ class Venta extends Model
         'comentario',
         'nota_cobranza',
         'status',
+        'plazo_promocion_meses',
+        'fecha_limite_promocion',
+        'mostrar_tabla_ticket',
     ];
 
     protected $casts = [
-        'fecha_venta'        => 'date',
-        'fecha_primer_pago'  => 'date',
-        'fecha_proximo_pago' => 'date',
-        'fecha_final_pago'   => 'date',
+        'fecha_venta'            => 'date',
+        'fecha_primer_pago'      => 'date',
+        'fecha_proximo_pago'     => 'date',
+        'fecha_final_pago'       => 'date',
+        'fecha_limite_promocion' => 'date',
+        'mostrar_tabla_ticket'   => 'boolean',
     ];
 
     public function detalles()

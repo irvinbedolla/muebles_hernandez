@@ -30,11 +30,15 @@
     $primerPagoLabelInit = \Carbon\Carbon::parse($primerPagoInit)->format('d/m/Y');
     $diaSemanaInit       = $esEdicion ? ($ventaEditar->dia_semana ?? 'Sábado') : 'Sábado';
 
+    $tipoDescuentoInit   = $esEdicion ? ($ventaEditar->tipo_descuento ?? 'solo_pronto_pago') : 'solo_pronto_pago';
     $plazoPromoInit      = $esEdicion ? ($ventaEditar->plazo_promocion_meses ?? '') : '';
     $mostrarTablaInit    = $esEdicion ? (bool)($ventaEditar->mostrar_tabla_ticket ?? true) : true;
 @endphp
 
 <style>
+    .pos-container {
+        overflow-x: hidden;
+    }
     .hover-card {
         cursor: pointer;
         transition: transform 0.12s ease, box-shadow 0.12s ease;
@@ -61,11 +65,13 @@
             backdrop-filter: blur(8px);
             border-top: 1px solid #dee2e6;
             box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+            max-width: 100vw;
+            overflow: hidden;
         }
     }
 </style>
 
-<div class="container-fluid px-2 px-md-0 pos-mobile-padding" style="max-width: 1200px;">
+<div class="container-fluid px-2 px-md-0 pos-mobile-padding pos-container" style="max-width: 1200px;">
 
     @if($esEdicion)
         <div class="alert alert-warning border-warning rounded-4 shadow-sm d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3 p-3">
@@ -143,9 +149,9 @@
                 <!-- CLIENTE -->
                 <div class="col-12 col-md-6">
                     <div class="p-3 p-md-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalBuscarCliente">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
                             <small class="text-muted fw-bold extra-small">Cliente (*)</small>
-                            <span class="badge bg-white text-primary border extra-small">Tocar para elegir</span>
+                            <span class="badge bg-white text-primary border extra-small flex-shrink-0">Tocar para elegir</span>
                         </div>
                         <input type="hidden" id="input_cliente_id" name="cliente_id" value="{{ $clienteIdInit }}" required>
                         <span class="fw-bold {{ $clienteIdInit ? 'text-dark' : 'text-danger' }} d-block text-truncate mt-1 fs-6" id="lbl_cliente_nombre">
@@ -161,9 +167,9 @@
                 <!-- CATÁLOGO -->
                 <div class="col-12 col-md-6">
                     <div class="p-3 p-md-2 border border-primary border-opacity-25 rounded-3 bg-primary bg-opacity-10 hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalCatalogo">
-                        <div class="d-flex justify-content-between align-items-center">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
                             <small class="text-primary fw-bold extra-small">Catálogo de Productos</small>
-                            <span class="badge bg-primary text-white extra-small">+ Agregar</span>
+                            <span class="badge bg-primary text-white extra-small flex-shrink-0">+ Agregar</span>
                         </div>
                         <span class="fw-bold text-primary d-block mt-1 fs-6">
                             <i class="bi bi-box-seam-fill me-1"></i> Ver Productos (<span id="lbl_cant_articulos">{{ count($articulosEnStock) }}</span>)
@@ -172,7 +178,7 @@
                 </div>
             </div>
 
-            <!-- GRILLA DE PARÁMETROS CONFIGURABLES (2 COLUMNAS EN MÓVIL) -->
+            <!-- GRILLA DE PARÁMETROS CONFIGURABLES -->
             <div class="row g-2 g-md-3">
                 
                 <!-- 1. VENDEDOR -->
@@ -193,7 +199,7 @@
                     <div class="p-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalTipoVenta">
                         <small class="text-muted fw-bold d-block extra-small">Tipo Venta <i class="bi bi-pencil-fill text-primary ms-1"></i></small>
                         <input type="hidden" id="tipo_venta" name="tipo_venta" value="{{ $tipoVentaInit }}">
-                        <span class="fw-bold text-primary d-block mt-1" id="lbl_tipo_venta">{{ $tipoVentaLabelInit }}</span>
+                        <span class="fw-bold text-primary d-block mt-1 text-truncate" id="lbl_tipo_venta">{{ $tipoVentaLabelInit }}</span>
                     </div>
                 </div>
 
@@ -204,7 +210,7 @@
                             Fecha Venta {!! $puedeCambiarFecha ? '<i class="bi bi-pencil-fill text-primary ms-1"></i>' : '<i class="bi bi-lock-fill text-secondary ms-1"></i>' !!}
                         </small>
                         <input type="hidden" id="input_fecha_venta" name="fecha_venta" value="{{ $fechaVentaInit }}">
-                        <span class="fw-semibold text-dark d-block mt-1" id="lbl_fecha_venta"><i class="bi bi-calendar-event me-1"></i> {{ $fechaVentaLabelInit }}</span>
+                        <span class="fw-semibold text-dark d-block mt-1 small text-nowrap" id="lbl_fecha_venta"><i class="bi bi-calendar-event me-1"></i> {{ $fechaVentaLabelInit }}</span>
                     </div>
                 </div>
 
@@ -213,7 +219,7 @@
                     <div class="p-2 border rounded-3 bg-light hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalFormaPago">
                         <small class="text-muted fw-bold d-block extra-small">Forma Pago <i class="bi bi-pencil-fill text-primary ms-1"></i></small>
                         <input type="hidden" id="input_forma_pago" name="forma_pago" value="{{ $formaPagoInit }}">
-                        <span class="fw-semibold text-dark d-block mt-1" id="lbl_forma_pago">{{ $formaPagoLabelInit }}</span>
+                        <span class="fw-semibold text-dark d-block mt-1 text-truncate" id="lbl_forma_pago">{{ $formaPagoLabelInit }}</span>
                     </div>
                 </div>
 
@@ -251,7 +257,7 @@
                 </div>
 
                 <!-- 8. PAGOS (MESES) -->
-                <div class="col-4 col-md-2 campo-credito">
+                <div class="col-6 col-md-2 campo-credito">
                     <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalPagos">
                         <small class="text-muted fw-bold d-block extra-small">Meses</small>
                         <input type="hidden" id="num_pagos" name="num_pagos" value="{{ $numPagosInit }}">
@@ -260,43 +266,58 @@
                 </div>
 
                 <!-- 9. 1ER PAGO -->
-                <div class="col-4 col-md-2 campo-credito">
+                <div class="col-7 col-md-2 campo-credito">
                     <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalPrimerPago">
                         <small class="text-muted fw-bold d-block extra-small">1er Pago</small>
                         <input type="hidden" id="input_fecha_primer_pago" name="fecha_primer_pago" value="{{ $primerPagoInit }}">
-                        <span class="fw-bold text-dark d-block text-truncate mt-1 small" id="lbl_fecha_primer_pago">{{ $primerPagoLabelInit }}</span>
+                        <span class="fw-bold text-dark d-block mt-1 small text-nowrap" id="lbl_fecha_primer_pago">
+                            <i class="bi bi-calendar-check me-1"></i>{{ $primerPagoLabelInit }}
+                        </span>
                     </div>
                 </div>
 
                 <!-- 10. DÍA SELECCIÓN -->
-                <div class="col-4 col-md-2 campo-credito">
+                <div class="col-5 col-md-2 campo-credito">
                     <div class="p-2 border rounded-3 bg-warning bg-opacity-10 border-warning hover-card h-100" data-bs-toggle="modal" data-bs-target="#modalDiaCobro">
                         <small class="text-muted fw-bold d-block extra-small">Día</small>
                         <input type="hidden" id="input_dia_semana" name="dia_semana" value="{{ $diaSemanaInit }}">
-                        <span class="fw-bold text-dark d-block text-center mt-1" id="lbl_dia_semana">{{ $diaSemanaInit }}</span>
+                        <span class="fw-bold text-dark d-block text-center mt-1 small" id="lbl_dia_semana">{{ $diaSemanaInit }}</span>
                     </div>
                 </div>
 
                 <!-- 11. PISTAS / SEÑAS DEL DOMICILIO -->
                 <div class="col-12 campo-credito">
                     <div class="p-2 border rounded-3 d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2" style="background-color: #F7F3E8; border-color: rgba(142, 91, 50, 0.35) !important;">
-                        <span class="badge px-2 py-1 text-white align-self-start align-self-sm-center" style="background-color: #8E5B32;">
+                        <span class="badge px-2 py-1 text-white align-self-start align-self-sm-center flex-shrink-0" style="background-color: #8E5B32;">
                             <i class="bi bi-signpost-split-fill me-1"></i> Pista / Señas Domicilio (Opcional)
                         </span>
                         <input type="text"
                             id="input_referencias_domicilio"
                             name="referencias_domicilio"
                             class="form-control form-control-sm border-0 bg-transparent fw-semibold text-dark"
+                            style="min-width: 0;"
                             value="{{ $clienteRefInit }}"
                             placeholder="Ej. Portón rojo, casa de dos pisos frente a tienda...">
                     </div>
                 </div>
 
-                <!-- 12. ACUERDO DE PRONTO PAGO Y OPCIONES DE TICKET -->
+                <!-- 12. APLICAR DESCUENTO A -->
+                <div class="col-12 col-md-5 campo-credito">
+                    <div class="p-2 border rounded-3 bg-light d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between h-100 gap-2">
+                        <small class="text-muted fw-bold extra-small text-nowrap">Aplicar descuento a:</small>
+                        <select name="tipo_descuento" id="select_tipo_descuento" class="form-select form-select-sm fw-bold border-secondary w-100" style="max-width: 100%;" onchange="calcularTotales()">
+                            <option value="solo_pronto_pago" {{ $tipoDescuentoInit === 'solo_pronto_pago' ? 'selected' : '' }}>Solo en Pronto Pago</option>
+                            <option value="solo_total" {{ $tipoDescuentoInit === 'solo_total' ? 'selected' : '' }}>Solo plazo largo (Total)</option>
+                            <option value="todos_meses" {{ $tipoDescuentoInit === 'todos_meses' ? 'selected' : '' }}>Todos los meses</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 13. ACUERDO DE PRONTO PAGO -->
                 <div class="col-12 col-md-7 campo-credito">
-                    <div class="p-2 border rounded-3 bg-info bg-opacity-10 border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
+                    <div class="p-2 border rounded-3 bg-info bg-opacity-10 border-info-subtle d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 h-100">
+                        <div class="min-w-0">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
                                 <span class="badge bg-info text-dark">
                                     <i class="bi bi-stars me-1"></i> Pronto Pago
                                 </span>
@@ -304,7 +325,7 @@
                             </div>
                             <small id="lbl_preview_promo" class="d-block fw-bold text-primary mt-1" style="display: none !important;"></small>
                         </div>
-                        <select name="plazo_promocion_meses" id="select_plazo_promocion" class="form-select form-select-sm w-auto fw-bold border-info" onchange="calcularTotales()">
+                        <select name="plazo_promocion_meses" id="select_plazo_promocion" class="form-select form-select-sm fw-bold border-info w-100" style="max-width: 160px;" onchange="calcularTotales()">
                             <option value="">Sin promoción</option>
                             @for($mp = 1; $mp <= 11; $mp++)
                                 <option value="{{ $mp }}" {{ (string)$plazoPromoInit === (string)$mp ? 'selected' : '' }}>
@@ -315,7 +336,8 @@
                     </div>
                 </div>
 
-                <div class="col-12 col-md-5">
+                <!-- 14. MOSTRAR TABLA DE PLAZOS EN TICKET -->
+                <div class="col-12">
                     <div class="p-2 border rounded-3 bg-light d-flex align-items-center justify-content-between h-100">
                         <div class="form-check form-switch m-0">
                             <input class="form-check-input" type="checkbox" role="switch" id="chk_mostrar_tabla_ticket" name="mostrar_tabla_ticket" value="1" {{ $mostrarTablaInit ? 'checked' : '' }}>
@@ -333,10 +355,10 @@
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-3 mb-md-4">
             <div class="row align-items-center g-2">
                 <div class="col-12 col-md-7">
-                    <div class="input-group">
+                    <div class="input-group flex-nowrap">
                         <span class="input-group-text bg-primary border-primary text-white"><i class="bi bi-upc-scan"></i></span>
-                        <input type="text" id="scanner_input" class="form-control border-primary" enterkeyhint="search" placeholder="Código de barras o nombre rápido..." onkeypress="manejarScanner(event)">
-                        <button type="button" class="btn btn-primary fw-semibold" onclick="buscarScannerManual()">Agregar</button>
+                        <input type="text" id="scanner_input" class="form-control border-primary" style="min-width: 0;" enterkeyhint="search" placeholder="Código o nombre..." onkeypress="manejarScanner(event)">
+                        <button type="button" class="btn btn-primary fw-semibold flex-shrink-0 px-3" onclick="buscarScannerManual()">Agregar</button>
                     </div>
                 </div>
                 <div class="col-12 col-md-5 text-md-end text-muted extra-small">
@@ -371,7 +393,7 @@
             </div>
         </div>
 
-        <!-- RESUMEN FINAL DE TOTALES (ESCRITORIO Y DETALLE) -->
+        <!-- RESUMEN FINAL DE TOTALES -->
         <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4 mb-3">
             <div class="row justify-content-end align-items-center g-2 g-md-3">
                 @if($esEdicion && ($abonosPrevios ?? 0) > 0)
@@ -401,15 +423,17 @@
         <!-- BARRA INFERIOR FIJA EN MÓVIL (SIEMPRE VISIBLE AL PULGAR) -->
         <div class="pos-sticky-footer d-md-none px-3 py-2">
             <div class="d-flex justify-content-between align-items-center gap-2">
-                <div>
-                    <small class="text-muted fw-bold d-block" style="font-size: 0.7rem;">TOTAL VENTA</small>
-                    <span class="fw-bold text-primary fs-5" id="txt_total_movil">$0.00</span>
-                    <small class="text-warning fw-bold ms-1 campo-credito" id="txt_cuota_movil"></small>
+                <div class="min-w-0">
+                    <small class="text-muted fw-bold d-block lh-1" style="font-size: 0.68rem;">TOTAL VENTA</small>
+                    <div class="d-flex align-items-baseline gap-1 text-truncate">
+                        <span class="fw-bold text-primary fs-5" id="txt_total_movil">$0.00</span>
+                        <small class="text-warning fw-bold campo-credito" style="font-size: 0.72rem;" id="txt_cuota_movil"></small>
+                    </div>
                 </div>
                 <button type="button" id="btn_finalizar_movil"
-                    class="btn {{ $esEdicion ? 'btn-warning text-dark' : 'btn-success' }} rounded-pill px-4 py-2 fw-bold shadow-sm"
+                    class="btn {{ $esEdicion ? 'btn-warning text-dark' : 'btn-success' }} rounded-pill px-3 py-2 fw-bold shadow-sm flex-shrink-0 text-nowrap"
                     onclick="prepararResumenVenta()">
-                    <i class="bi bi-check2-circle me-1"></i> {{ $esEdicion ? 'Guardar Cambios' : 'Finalizar Venta' }}
+                    <i class="bi bi-check2-circle me-1"></i> {{ $esEdicion ? 'Guardar' : 'Finalizar' }}
                 </button>
             </div>
         </div>
@@ -812,7 +836,6 @@
     let detallesVentaIds = [];
     let ventaFinalizadaExitosamente = false;
 
-    // Respaldar precio original de cada artículo que venía en la venta al editar
     if (esEdicionVenta && Array.isArray(carrito)) {
         carrito = carrito.map(item => {
             const precioGuardado = parseFloat(
@@ -937,7 +960,7 @@
         const val = document.getElementById('temp_primer_pago').value;
         document.getElementById('input_fecha_primer_pago').value = val;
         const partes = val.split('-');
-        document.getElementById('lbl_fecha_primer_pago').innerText = `${partes[2]}/${partes[1]}/${partes[0]}`;
+        document.getElementById('lbl_fecha_primer_pago').innerHTML = `<i class="bi bi-calendar-check me-1"></i>${partes[2]}/${partes[1]}/${partes[0]}`;
         cerrarModal('modalPrimerPago');
     }
 
@@ -1035,8 +1058,8 @@
             }
             if (btnFinalizarMovil) {
                 btnFinalizarMovil.innerHTML = esEdicionVenta
-                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios'
-                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar Contado';
+                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar'
+                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar';
             }
         } else {
             camposCredito.forEach(el => el.style.display = 'block');
@@ -1051,8 +1074,8 @@
             }
             if (btnFinalizarMovil) {
                 btnFinalizarMovil.innerHTML = esEdicionVenta
-                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar Cambios'
-                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar Crédito';
+                    ? '<i class="bi bi-check2-circle me-1"></i> Guardar'
+                    : '<i class="bi bi-check2-circle me-1"></i> Finalizar';
             }
         }
 
@@ -1128,7 +1151,6 @@
                 ? `<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">Precio original</span>`
                 : '';
 
-            // 1. Fila para Escritorio (Nota: los inputs name="articulos[...]" viven aquí y siempre se envían en el FormData)
             tbody.innerHTML += `
                 <tr>
                     <td class="text-center ps-4">
@@ -1164,17 +1186,16 @@
                 </tr>
             `;
 
-            // 2. Tarjeta táctil para Móvil
             if (contMovil) {
                 contMovil.innerHTML += `
                     <div class="card border-0 shadow-sm rounded-4 bg-white p-3 mb-2">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <div>
-                                <strong class="text-dark d-block">${item.nombre}</strong>
+                            <div class="min-w-0">
+                                <strong class="text-dark d-block text-truncate">${item.nombre}</strong>
                                 ${badgeFijo}
                                 <small class="text-muted d-block mt-1">Precio U.: <strong class="text-dark">$${precioUnitario.toFixed(2)}</strong></small>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-danger rounded-circle" onclick="eliminarItem(${index})">
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-circle flex-shrink-0" onclick="eliminarItem(${index})">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </div>
@@ -1182,10 +1203,10 @@
                         <div class="row g-2 align-items-center mb-2">
                             <div class="col-6">
                                 <small class="text-muted fw-bold d-block extra-small mb-1">Cantidad</small>
-                                <div class="input-group">
-                                    <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="cambiarCantidad(${index}, -1)">-</button>
+                                <div class="input-group input-group-sm">
+                                    <button type="button" class="btn btn-outline-secondary fw-bold px-2" onclick="cambiarCantidad(${index}, -1)">-</button>
                                     <input type="text" class="form-control text-center fw-bold bg-white" value="${item.cantidad}" readonly>
-                                    <button type="button" class="btn btn-outline-secondary fw-bold px-3" onclick="cambiarCantidad(${index}, 1)">+</button>
+                                    <button type="button" class="btn btn-outline-secondary fw-bold px-2" onclick="cambiarCantidad(${index}, 1)">+</button>
                                 </div>
                             </div>
                             <div class="col-6 text-end">
@@ -1200,9 +1221,9 @@
                             </div>
                             <div class="col-5">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light text-muted">-$</span>
+                                    <span class="input-group-text bg-light text-muted px-1">-$</span>
                                     <input type="number" inputmode="decimal" step="0.01"
-                                           class="form-control text-end ${puedeDescontarPOS ? '' : 'bg-light text-muted'}"
+                                           class="form-control text-end px-1 ${puedeDescontarPOS ? '' : 'bg-light text-muted'}"
                                            placeholder="Desc."
                                            value="${descuento > 0 ? descuento : ''}"
                                            ${puedeDescontarPOS ? `onchange="actualizarDescuento(${index}, this.value)"` : 'readonly'}>
@@ -1254,9 +1275,11 @@
         const anticipo = parseFloat(document.getElementById('anticipo').value) || 0;
         const selectPromo = document.getElementById('select_plazo_promocion');
         const mesesPromo = selectPromo ? (parseInt(selectPromo.value) || 0) : 0;
+        const tipoDesc = document.getElementById('select_tipo_descuento')?.value || 'solo_pronto_pago';
 
         let totalVenta = 0;
         let totalPromo = 0;
+        let totalDescuento = 0;
 
         carrito.forEach(item => {
             const precio = obtenerPrecioUnitarioItem(item, tipo, meses);
@@ -1269,9 +1292,18 @@
                     : (parseFloat(item.pcompra) + (parseFloat(item.pcompra) * (({ 1:40, 2:35, 3:30, 4:25, 5:20, 6:15, 7:10, 8:5 }[mesesPromo] || 0) / 100)));
             }
 
+            const cant = parseInt(item.cantidad) || 1;
             const desc = parseFloat(item.descuento) || 0;
-            totalVenta += (precio * item.cantidad) - desc;
-            totalPromo += (precioPromoItem * item.cantidad) - desc;
+
+            totalDescuento += desc;
+
+            totalVenta += (tipoDesc === 'solo_pronto_pago')
+                ? (precio * cant)
+                : (precio * cant) - desc;
+
+            totalPromo += (tipoDesc === 'solo_total')
+                ? (precioPromoItem * cant)
+                : (precioPromoItem * cant) - desc;
         });
 
         const saldoRestante = Math.max(0, totalVenta - anticipo - abonosPreviosVenta);
@@ -1286,12 +1318,11 @@
         document.getElementById('txt_cuota').innerText = `$${cuota.toFixed(2)}`;
         document.getElementById('input_cuota').value = cuota.toFixed(2);
 
-        // Sincronizar barra fija móvil
         const txtTotalMovil = document.getElementById('txt_total_movil');
         const txtCuotaMovil = document.getElementById('txt_cuota_movil');
         if (txtTotalMovil) txtTotalMovil.innerText = `$${totalVenta.toFixed(2)}`;
         if (txtCuotaMovil) {
-            txtCuotaMovil.innerText = (tipo === 'Credito') ? `($${cuota.toFixed(2)}/mes)` : '';
+            txtCuotaMovil.innerText = (tipo === 'Credito') ? `($${cuota.toFixed(2)}/m)` : '';
         }
 
         const lblPreview = document.getElementById('lbl_preview_promo');
@@ -1302,11 +1333,9 @@
                     lblPreview.className = 'd-block fw-bold text-danger mt-1';
                     lblPreview.innerText = `⚠️ El plazo promocional (${mesesPromo}m) debe ser menor al contrato (${meses}m).`;
                 } else {
-                    const ahorro = Math.max(0, totalVenta - totalPromo);
-                    const porLiquidarPromo = Math.max(0, totalPromo - anticipo - abonosPreviosVenta);
                     lblPreview.style.display = 'block';
                     lblPreview.className = 'd-block fw-bold text-primary mt-1';
-                    lblPreview.innerText = `A ${mesesPromo}m: $${totalPromo.toFixed(2)} (Liquidar: $${porLiquidarPromo.toFixed(2)} | Ahorro: $${ahorro.toFixed(2)})`;
+                    lblPreview.innerText = `Ahorro: $${totalDescuento.toFixed(2)}`;
                 }
             } else {
                 lblPreview.style.display = 'none';

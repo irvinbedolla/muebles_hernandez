@@ -143,23 +143,61 @@
     @endif
     
     <!-- BLOQUE: OPERACIONES EN CAMPO -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-3">
-            <span class="stat-label text-uppercase text-muted fw-bold d-block mb-3" style="font-size: 0.75rem;">
-                <i class="bi bi-geo-alt me-1"></i> Operaciones en Campo
-            </span>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-light border fw-bold rounded-3 px-3 shadow-sm text-dark" id="btnFijarGPS" onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
-                    <i class="bi bi-pin-map-fill text-danger me-1"></i> Fijar GPS
-                </button>
+            @php
+                // Obtener coordenadas desde latitud/longitud o desde el string ubicacion "lat,lng"
+                $coordsDestino = '';
+                if (!empty($cliente->latitud) && !empty($cliente->longitud)) {
+                    $coordsDestino = trim($cliente->latitud) . ',' . trim($cliente->longitud);
+                } elseif (!empty($cliente->ubicacion) && str_contains($cliente->ubicacion, ',')) {
+                    $coordsDestino = str_replace(' ', '', $cliente->ubicacion);
+                }
 
-                <button type="button" class="btn btn-primary text-white fw-bold rounded-3 px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#modalEvidencias">
-                    <i class="bi bi-camera-fill me-1"></i> Evidencias
-                </button>
+                $telClienteLimpio = preg_replace('/\D/', '', (string) ($cliente->telefono ?? ''));
+                if (strlen($telClienteLimpio) === 10) {
+                    $telClienteLimpio = '52' . $telClienteLimpio;
+                }
+                $msgEnCamino = "Hola {$cliente->nombre}, te saluda {$cobradorAsignado} de Muebles Hernández. Te aviso que ya voy en camino para tu visita de cobranza.";
+            @endphp
+
+            <div class="row g-2 mb-3">
+                <div class="col-6 col-md-3">
+                    <button type="button"
+                            class="btn btn-light border fw-bold rounded-3 shadow-sm text-dark w-100 py-2 d-flex align-items-center justify-content-center"
+                            id="btnFijarGPS"
+                            onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
+                        <i class="bi bi-pin-map-fill text-danger me-1"></i> Fijar GPS
+                    </button>
+                </div>
+
+                @if($coordsDestino !== '')
+                    <div class="col-6 col-md-3">
+                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $coordsDestino }}&travelmode=driving"
+                        target="_blank"
+                        class="btn btn-outline-primary fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
+                            <i class="bi bi-geo-alt-fill me-1"></i> Cómo llegar
+                        </a>
+                    </div>
+                @endif
+
+                @if(strlen($telClienteLimpio) >= 12)
+                    <div class="col-6 col-md-3">
+                        <a href="https://api.whatsapp.com/send?phone={{ $telClienteLimpio }}&text={{ rawurlencode($msgEnCamino) }}"
+                        target="_blank"
+                        class="btn btn-outline-success fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
+                            <i class="bi bi-whatsapp me-1"></i> Voy en camino
+                        </a>
+                    </div>
+                @endif
+
+                <div class="col-6 col-md-3">
+                    <button type="button"
+                            class="btn btn-primary text-white fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalEvidencias">
+                        <i class="bi bi-camera-fill me-1"></i> Evidencias
+                    </button>
+                </div>
             </div>
-            <div id="statusGPS" class="mt-2 text-muted small"></div>
-        </div>
-    </div>
 
     <!-- CAJAS ESTADÍSTICAS DE LA CUENTA -->
     <div class="row g-2 mb-4">
@@ -464,7 +502,27 @@
             </div>
             <div class="modal-body p-4">
                 @php
-                    $detallesVenta = DB::table('venta_detalles')->where('venta_id', $venta->id)->get();
+                    $descArticulo   = floatval($art->descuento ?? 0);
+                    $tipoDescVenta  = $venta->tipo_descuento ?? 'solo_pronto_pago';
+                    $plazoPromo     = intval($venta->plazo_promocion_meses ?? 0);
+
+                    $aplicaEnEsteMes = ($tipoDescVenta === 'todos_meses')
+                        || ($tipoDescVenta === 'solo_pronto_pago' && $plazoPromo > 0 && $mes <= $plazoPromo);
+
+                    if ($preciosGuardados->has($mes)) {
+                        $pLiquido = floatval($preciosGuardados[$mes]->precio_total);
+                    } else {
+                        $porcentajes = [1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15, 7 => 10, 8 => 5];
+                        $pct = $porcentajes[$mes] ?? 0;
+                        $pLiquido = $pBase - ($pBase * ($pct / 100));
+                    }
+
+                    if ($aplicaEnEsteMes && $descArticulo > 0) {
+                        $pLiquido = max(0, $pLiquido - $descArticulo);
+                    }
+
+                    $ahorro = max(0, $pBase - $pLiquido);
+                    $etiquetaDesc = $ahorro > 0 ? '-$' . number_format($ahorro, 2) : '$0.00';
                 @endphp
 
                 @forelse($detallesVenta as $art)

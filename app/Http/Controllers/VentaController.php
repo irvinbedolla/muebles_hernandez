@@ -183,8 +183,8 @@ class VentaController extends Controller
                 : null;
             $venta->mostrar_tabla_ticket   = $request->boolean('mostrar_tabla_ticket', true) ? 1 : 0;
 
-
-
+            $venta->tipo_descuento = $request->input('tipo_descuento', 'solo_pronto_pago');
+            $venta->descuento      = collect($request->articulos)->sum(fn($i) => floatval($i['descuento'] ?? 0));
             $venta->save();
 
             if ($montoAnticipo > 0) {
@@ -1336,6 +1336,8 @@ class VentaController extends Controller
                 : null;
             $venta->mostrar_tabla_ticket   = $request->boolean('mostrar_tabla_ticket', true) ? 1 : 0;
 
+            $venta->tipo_descuento = $request->input('tipo_descuento', 'solo_pronto_pago');
+            $venta->descuento      = collect($request->articulos)->sum(fn($i) => floatval($i['descuento'] ?? 0));
             $venta->save();
 
             DB::commit();

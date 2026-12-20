@@ -210,12 +210,15 @@ class AbonoController extends Controller
         }
 
         $cliente = (object) [
-            'id'       => $clienteDB->id ?? $venta->cliente_id ?? null,
-            'nombre'   => $clienteDB->nombre ?? 'Cliente General',
-            'colonia'  => $clienteDB->colonia ?? '',
-            'ciudad'   => $clienteDB->ciudad ?? '',
-            'telefono' => $clienteDB->telefono ?? '',
+            'id'          => $clienteDB->id ?? $venta->cliente_id ?? null,
+            'nombre'      => $clienteDB->nombre ?? 'Cliente General',
+            'colonia'     => $clienteDB->colonia ?? '',
+            'ciudad'      => $clienteDB->ciudad ?? '',
+            'telefono'    => $clienteDB->telefono ?? '',
             'referencias' => $clienteDB->referencias ?? '',
+            'ubicacion'   => $clienteDB->ubicacion ?? '',
+            'latitud'     => $clienteDB->latitud ?? '',
+            'longitud'    => $clienteDB->longitud ?? '',
         ];
 
         $historialRaw = DB::table('abonos as a')

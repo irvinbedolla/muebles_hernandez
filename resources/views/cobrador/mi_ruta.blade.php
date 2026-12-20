@@ -45,7 +45,7 @@
     </div>
 
     <!-- BUSCADOR INSTANTÁNEO OFFLINE -->
-    <div class="mb-3">
+    <div class="mb-2">
         <div class="input-group shadow-sm rounded-4 overflow-hidden">
             <span class="input-group-text bg-white border-0 text-muted"><i class="bi bi-search"></i></span>
             <input type="text" id="input_buscar_ruta_movil" class="form-control border-0 py-2" placeholder="Buscar cliente, folio, colonia o señas..." oninput="filtrarTarjetasMovil()">
@@ -53,6 +53,16 @@
                 <i class="bi bi-x-circle-fill"></i>
             </button>
         </div>
+    </div>
+
+    <!-- BOTONES DE GPS Y RUTA -->
+    <div class="d-flex gap-2 mb-3">
+        <button type="button" class="btn btn-outline-primary btn-sm rounded-3 fw-bold flex-grow-1" id="btn_ordenar_cerca" onclick="ordenarRutaPorCercania()">
+            <i class="bi bi-crosshair me-1"></i> Ordenar del más cercano
+        </button>
+        <button type="button" class="btn btn-dark btn-sm rounded-3 fw-bold d-none" id="btn_abrir_ruta_maps" onclick="abrirRutaMultipuntoMaps()">
+            <i class="bi bi-map me-1"></i> Ruta Maps
+        </button>
     </div>
 
     <!-- PESTAÑAS / NAVEGACIÓN -->
@@ -145,7 +155,6 @@
 </div>
 
 <script>
-
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
             navigator.serviceWorker.register("{{ asset('sw-cobrador.js') }}", {
@@ -154,11 +163,12 @@
             .catch(err => console.warn('SW no registrado:', err));
         });
     }
-    
+
     let db;
     let ventaActiva = null;
     let clienteActivo = null;
     let sincronizandoAhora = false;
+    let paradasOrdenadasMaps = [];
 
     const puedeCobrar = @json(auth()->user()->tienePermiso('cobranza.register'));
     const cuentasHoySrv = @json($cuentasHoy ?? []);
@@ -171,7 +181,7 @@
 
     window.addEventListener('online', () => {
         actualizarIndicadorRed();
-        sincronizarAbonos(true); // Envío automático silencioso al recuperar señal
+        sincronizarAbonos(true);
     });
     window.addEventListener('offline', actualizarIndicadorRed);
 
@@ -220,7 +230,6 @@
             const cachePrevio = (reqRead.result && Array.isArray(reqRead.result.datos)) ? reqRead.result.datos : [];
 
             if (navigator.onLine && Array.isArray(cuentasServidor)) {
-                // Conservar visitas locales ya capturadas antes de sobrescribir caché del servidor
                 const mapVisitados = {};
                 cachePrevio.forEach(item => {
                     if (item._visitado) {
@@ -316,6 +325,27 @@
                 const referenciasSeguras = referenciasStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
                 const searchData = `${cta.cliente_nombre || ''} ${folio} ${cta.colonia || ''} ${cta.calle || ''} ${referenciasStr}`.toLowerCase();
 
+                // Extraer coordenadas (latitud/longitud o string ubicacion "lat,lng")
+                let latC = parseFloat(cta.latitud);
+                let lngC = parseFloat(cta.longitud);
+                if ((isNaN(latC) || isNaN(lngC)) && cta.ubicacion && cta.ubicacion.includes(',')) {
+                    const partes = cta.ubicacion.split(',');
+                    latC = parseFloat(partes[0]);
+                    lngC = parseFloat(partes[1]);
+                }
+                const tieneGps = !isNaN(latC) && !isNaN(lngC);
+                const coordsStr = tieneGps ? `${latC},${lngC}` : '';
+
+                // Distancia si ya se ordenó por GPS
+                const distTexto = (typeof cta._distancia_km === 'number' && cta._distancia_km < 9999)
+                    ? (cta._distancia_km < 1 ? `${Math.round(cta._distancia_km * 1000)} m` : `${cta._distancia_km.toFixed(1)} km`)
+                    : '';
+
+                // Teléfono limpio para WhatsApp
+                let telLimpio = (cta.telefono || '').replace(/\D/g, '');
+                if (telLimpio.length === 10) telLimpio = '52' + telLimpio;
+                const msgCamino = encodeURIComponent(`Hola ${cta.cliente_nombre || 'cliente'}, te aviso que ya voy en camino de Muebles Hernández para tu visita de cobranza.`);
+
                 const htmlCard = `
                     <div class="col-12 tarjeta-ruta-movil" id="card_venta_${cta.venta_id}" data-search="${searchData}">
                         <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
@@ -344,7 +374,7 @@
 
                             ${cta.nota_cobranza ? `<div class="alert alert-warning py-1 px-2 small mb-2 rounded-3"><i class="bi bi-chat-left-text me-1"></i>${cta.nota_cobranza}</div>` : ''}
 
-                            <div class="p-2 bg-light rounded-3 d-flex justify-content-between align-items-center mb-3">
+                            <div class="p-2 bg-light rounded-3 d-flex justify-content-between align-items-center mb-2">
                                 <div>
                                     <small class="text-muted d-block fw-bold" style="font-size: 0.75rem;">SALDO PENDIENTE</small>
                                     <strong class="text-danger fs-6">$${parseFloat(cta.saldo_restante || 0).toFixed(2)}</strong>
@@ -354,6 +384,25 @@
                                     <strong class="text-primary fs-6">$${parseFloat(cta.pago_cuota || 0).toFixed(2)}</strong>
                                 </div>
                             </div>
+
+                            ${(tieneGps || telLimpio.length >= 12) ? `
+                                <div class="d-flex gap-2 mb-2">
+                                    ${tieneGps ? `
+                                        <a href="https://www.google.com/maps/dir/?api=1&destination=${coordsStr}&travelmode=driving"
+                                           target="_blank"
+                                           class="btn btn-sm btn-outline-primary rounded-3 fw-bold flex-grow-1">
+                                            <i class="bi bi-geo-alt-fill me-1"></i> Ir en Maps ${distTexto ? `(${distTexto})` : ''}
+                                        </a>
+                                    ` : ''}
+                                    ${telLimpio.length >= 12 ? `
+                                        <a href="https://api.whatsapp.com/send?phone=${telLimpio}&text=${msgCamino}"
+                                           target="_blank"
+                                           class="btn btn-sm btn-outline-success rounded-3 fw-bold flex-grow-1">
+                                            <i class="bi bi-whatsapp me-1"></i> En camino
+                                        </a>
+                                    ` : ''}
+                                </div>
+                            ` : ''}
 
                             <div class="d-flex gap-2">
                                 <button type="button" class="btn ${estaCubierto ? 'btn-outline-secondary' : 'btn-success'} flex-grow-1 rounded-3 fw-bold py-2 shadow-sm"
@@ -402,6 +451,81 @@
         };
     }
 
+    function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                  Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function ordenarRutaPorCercania() {
+        if (!navigator.geolocation) {
+            alert('Tu dispositivo no soporta GPS.');
+            return;
+        }
+
+        const btn = document.getElementById('btn_ordenar_cerca');
+        if (btn) btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Ubicando...';
+
+        navigator.geolocation.getCurrentPosition(pos => {
+            const miLat = pos.coords.latitude;
+            const miLng = pos.coords.longitude;
+
+            const tx = db.transaction(["ruta_cache"], "readwrite");
+            const store = tx.objectStore("ruta_cache");
+            const req = store.get("cuentas_ruta");
+
+            req.onsuccess = function() {
+                if (!req.result || !Array.isArray(req.result.datos)) return;
+
+                let lista = req.result.datos.map(cta => {
+                    let latC = parseFloat(cta.latitud);
+                    let lngC = parseFloat(cta.longitud);
+                    if ((isNaN(latC) || isNaN(lngC)) && cta.ubicacion && cta.ubicacion.includes(',')) {
+                        const p = cta.ubicacion.split(',');
+                        latC = parseFloat(p[0]);
+                        lngC = parseFloat(p[1]);
+                    }
+                    const dist = (!isNaN(latC) && !isNaN(lngC))
+                        ? calcularDistanciaKm(miLat, miLng, latC, lngC)
+                        : 99999;
+                    return { ...cta, _distancia_km: dist, _lat_calc: latC, _lng_calc: lngC };
+                });
+
+                lista.sort((a, b) => a._distancia_km - b._distancia_km);
+
+                paradasOrdenadasMaps = lista
+                    .filter(c => !c._visitado && c._distancia_km < 99999)
+                    .slice(0, 10)
+                    .map(c => `${c._lat_calc},${c._lng_calc}`);
+
+                const btnMaps = document.getElementById('btn_abrir_ruta_maps');
+                if (btnMaps) {
+                    btnMaps.classList.toggle('d-none', paradasOrdenadasMaps.length < 2);
+                }
+
+                store.put({ id: "cuentas_ruta", datos: lista });
+                renderizarListaClientes(lista);
+
+                if (btn) btn.innerHTML = '<i class="bi bi-check-circle me-1"></i> Ordenado por cercanía';
+            };
+        }, () => {
+            if (btn) btn.innerHTML = '<i class="bi bi-crosshair me-1"></i> Ordenar del más cercano';
+            alert('No se pudo obtener tu ubicación. Activa el GPS y permite el acceso.');
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    function abrirRutaMultipuntoMaps() {
+        if (paradasOrdenadasMaps.length < 2) return;
+        const destino = paradasOrdenadasMaps[paradasOrdenadasMaps.length - 1];
+        const waypoints = paradasOrdenadasMaps.slice(0, -1).join('|');
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${destino}&waypoints=${encodeURIComponent(waypoints)}&travelmode=driving`;
+        window.open(url, '_blank');
+    }
+
     function filtrarTarjetasMovil() {
         const input = document.getElementById('input_buscar_ruta_movil');
         const btnClear = document.getElementById('btn_clear_search');
@@ -430,7 +554,6 @@
         });
     }
 
-    // Guarda al instante sin hacer esperar al cobrador por el GPS
     function guardarCobroInstantaneo() {
         const status = document.getElementById('modal_select_status').value;
         const inputMonto = document.getElementById('modal_input_monto');
@@ -462,7 +585,6 @@
             coordenadas_gps: null
         };
 
-        // 1. Guardar inmediatamente en IndexedDB
         const tx = db.transaction(["cobros_pendientes", "ruta_cache"], "readwrite");
         tx.objectStore("cobros_pendientes").put(registro);
 
@@ -496,7 +618,6 @@
                 }
             };
 
-            // 2. Obtener GPS en segundo plano sin bloquear al cobrador
             if (navigator.geolocation) {
                 navigator.geolocation.getCurrentPosition(
                     function(pos) {
@@ -625,7 +746,6 @@
         };
     }
 
-    // Sincronización silenciosa en segundo plano (sin recargar la página)
     function sincronizarAbonos(silencioso = true) {
         if (!navigator.onLine || !db || sincronizandoAhora) {
             if (!navigator.onLine && !silencioso && typeof Swal !== 'undefined') {
