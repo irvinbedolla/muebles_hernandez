@@ -31,13 +31,16 @@ class DashboardController extends Controller
             $cantVentas  = $ventasQuery->count();
             $montoVentas = $ventasQuery->sum('total');
 
-            // Abonos/Pagos recuperados en el mes
+            // Abonos/Pagos recuperados en el mes (desde la tabla real 'abonos')
             $cantAbonos  = 0;
             $montoAbonos = 0;
-            if (DB::getSchemaBuilder()->hasTable('prestamo_abonos')) {
-                $abonosQuery = DB::table('prestamo_abonos')->whereBetween('fecha', [$inicioMes, $finMes]);
-                $cantAbonos  = $abonosQuery->count();
-                $montoAbonos = $abonosQuery->sum('monto');
+            if (DB::getSchemaBuilder()->hasTable('abonos')) {
+                $abonosQuery = DB::table('abonos')
+                    ->whereDate('a_fecha', '>=', $inicioMes)
+                    ->whereDate('a_fecha', '<=', $finMes);
+
+                $cantAbonos  = (clone $abonosQuery)->count();
+                $montoAbonos = (clone $abonosQuery)->sum('a_pago');
             }
 
             // Gráfica: Ventas diarias de los últimos 30 días

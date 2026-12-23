@@ -776,35 +776,63 @@
     </div>
 </div>
 
-<!-- MODAL RESUMEN DE CONCLUSIÓN DE VENTA -->
+<!-- MODAL RESUMEN Y CONFIRMACIÓN DE VENTA (UNIFICADO) -->
 <div class="modal fade" id="modalResumenVenta" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-md">
         <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-0 pb-0">
+            <div class="modal-header bg-light border-0 rounded-top-4 pb-2">
                 <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-file-earmark-text text-primary fs-4"></i>
+                    <i class="bi bi-receipt-cutoff text-primary fs-4"></i>
                     <span id="txt_titulo_resumen">Resumen de Venta</span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <div class="modal-body py-4 px-4">
-                <div class="mb-3">
-                    <small class="text-muted fw-bold d-block">Cliente:</small>
-                    <strong class="text-dark fs-6" id="resumen_cliente_nombre">---</strong>
+            <div class="modal-body py-3 px-4">
+                <!-- Cliente y Tipo -->
+                <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <div>
+                        <small class="text-muted text-uppercase fw-bold d-block">Cliente</small>
+                        <strong class="text-dark fs-6" id="resumen_cliente_nombre">---</strong>
+                    </div>
+                    <span class="badge rounded-pill px-3 py-2 bg-primary bg-opacity-10 text-primary" id="resumen_forma_pago">Efectivo</span>
                 </div>
 
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <small class="text-muted fw-bold">Forma de Pago:</small>
-                    <strong class="text-dark" id="resumen_forma_pago">Efectivo</strong>
+                <!-- Desglose de Dinero -->
+                <div class="bg-light rounded-3 p-3 mb-3 border">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted">Subtotal (sin descuentos):</span>
+                        <strong id="resSubtotal">$0.00</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1 text-danger" id="filaResDescDirecto" style="display:none !important;">
+                        <span>Descuento directo al contrato:</span>
+                        <strong id="resDescDirecto">-$0.00</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 pt-2 border-top fs-5">
+                        <span class="fw-bold text-dark">Total de la Venta:</span>
+                        <strong class="text-success" id="resumen_total_venta">$0.00</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1 text-success">
+                        <span>Anticipo / Enganche hoy:</span>
+                        <strong id="resAnticipo">-$0.00</strong>
+                    </div>
+                    <div class="d-flex justify-content-between pt-2 border-top">
+                        <span class="fw-bold text-secondary">Saldo restante en abonos:</span>
+                        <strong class="text-primary fs-5" id="resumen_saldo_restante">$0.00</strong>
+                    </div>
                 </div>
 
-                <div class="p-3 bg-success bg-opacity-10 rounded-4 text-center mb-4">
-                    <small class="text-muted fw-bold d-block text-uppercase">Total de la Venta:</small>
-                    <h2 class="fw-bold text-success m-0" id="resumen_total_venta">$0.00</h2>
+                <!-- Alerta explicativa del Descuento -->
+                <div class="alert rounded-3 mb-3 p-3 small" id="resAlertaDescuento"></div>
+
+                <!-- Plan de pagos -->
+                <div class="small text-muted d-flex justify-content-between mb-3">
+                    <span>Plan: <strong id="resPlanTexto" class="text-dark">-</strong></span>
+                    <span>Cuota: <strong id="resCuotaTexto" class="text-dark">$0.00</strong></span>
                 </div>
 
-                <div class="d-flex justify-content-center gap-2 mb-2">
+                <!-- Botones PDF (se activan al guardar) -->
+                <div class="d-flex justify-content-center gap-2">
                     <button type="button" id="btn_pdf_ticket" class="btn btn-outline-secondary rounded-3 px-3 py-2 fw-bold flex-fill" disabled onclick="abrirPdfTicket()">
                         <i class="bi bi-receipt me-1"></i> Ticket
                     </button>
@@ -815,9 +843,11 @@
             </div>
 
             <div class="modal-footer border-0 pt-0 d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-light rounded-3 fw-bold px-3 py-2" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-outline-secondary rounded-3 fw-bold px-3 py-2" data-bs-dismiss="modal">
+                    <i class="bi bi-pencil me-1"></i> Corregir
+                </button>
                 <button type="button" id="btn_confirmar_guardar" class="btn btn-success rounded-3 fw-bold px-4 py-2 shadow-sm" onclick="enviarVentaBD()">
-                    <i class="bi bi-check-lg me-1"></i> {{ $esEdicion ? 'Guardar Cambios' : 'Aceptar Venta' }}
+                    <i class="bi bi-check-lg me-1"></i> {{ $esEdicion ? 'Guardar Cambios' : 'Confirmar y Guardar' }}
                 </button>
             </div>
         </div>
@@ -825,6 +855,110 @@
 </div>
 
 <script>
+
+    function abrirResumenVenta() {
+        // 1. Validación básica antes de mostrar el modal
+        if (!carrito || carrito.length === 0) {
+            alert('Agrega al menos un artículo para cerrar la venta.');
+            return;
+        }
+
+        // 2. Obtener valores actuales del formulario (ajusta los IDs si varían en tu pos.blade.php)
+        const selectCliente = document.getElementById('cliente_id');
+        const nombreCliente = selectCliente && selectCliente.selectedOptions.length > 0
+            ? selectCliente.selectedOptions[0].text
+            : 'Cliente seleccionado';
+
+        const tipoVenta   = document.getElementById('tipo_venta')?.value || 'Credito';
+        const tipoDesc    = document.getElementById('tipo_descuento')?.value || 'solo_pronto_pago';
+        const plazoPromo  = parseInt(document.getElementById('plazo_promocion_meses')?.value || 0);
+        const numPagos    = parseInt(document.getElementById('num_pagos')?.value || 1);
+        const frecuencia  = document.getElementById('frecuencia_nombre')?.value || 'Semanal';
+        const anticipo    = parseFloat(document.getElementById('anticipo')?.value || 0);
+        const cuota       = parseFloat(document.getElementById('cuota_pago')?.value || 0);
+
+        // 3. Calcular totales desde el carrito
+        let subtotalSinDesc = 0;
+        let totalDescuento  = 0;
+
+        carrito.forEach(item => {
+            const cant   = parseInt(item.cantidad) || 1;
+            const precio = parseFloat(item.precio_unitario ?? item.precio ?? 0);
+            const desc   = parseFloat(item.descuento) || 0;
+
+            subtotalSinDesc += (precio * cant);
+            totalDescuento  += desc;
+        });
+
+        const aplicaAlTotal = (tipoDesc === 'todos_meses' || tipoDesc === 'solo_total');
+        const totalContrato = aplicaAlTotal ? Math.max(0, subtotalSinDesc - totalDescuento) : subtotalSinDesc;
+        const saldoRestante = Math.max(0, totalContrato - anticipo);
+
+        // 4. Llenar datos en el modal
+        const fmt = (n) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        document.getElementById('resCliente').innerText       = nombreCliente;
+        document.getElementById('resTipoVenta').innerText     = tipoVenta;
+        document.getElementById('resSubtotal').innerText      = fmt(subtotalSinDesc);
+        document.getElementById('resTotalContrato').innerText = fmt(totalContrato);
+        document.getElementById('resAnticipo').innerText      = '-' + fmt(anticipo);
+        document.getElementById('resSaldoRestante').innerText = fmt(saldoRestante);
+        document.getElementById('resPlanTexto').innerText     = `${numPagos} pagos (${frecuencia})`;
+        document.getElementById('resCuotaTexto').innerText    = fmt(cuota);
+
+        // Mostrar/ocultar fila de descuento directo
+        const filaDesc = document.getElementById('filaResDescDirecto');
+        if (aplicaAlTotal && totalDescuento > 0) {
+            filaDesc.style.setProperty('display', 'flex', 'important');
+            document.getElementById('resDescDirecto').innerText = '-' + fmt(totalDescuento);
+        } else {
+            filaDesc.style.setProperty('display', 'none', 'important');
+        }
+
+        // 5. Mensaje claro según cómo aplicó el descuento
+        const alerta = document.getElementById('resAlertaDescuento');
+        if (totalDescuento <= 0) {
+            alerta.className = 'alert alert-secondary rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `<i class="bi bi-info-circle-fill me-1"></i> <strong>Sin descuento aplicado:</strong> La venta se cerrará con su precio normal.`;
+        } else if (tipoDesc === 'solo_pronto_pago') {
+            alerta.className = 'alert alert-warning rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                <strong>Descuento de ${fmt(totalDescuento)} SOLO en Pronto Pago:</strong>
+                NO se descuenta del Total del contrato (${fmt(totalContrato)}).
+                El cliente solo recibe este ahorro si liquida antes del <strong>Mes ${plazoPromo}</strong>.
+            `;
+        } else {
+            alerta.className = 'alert alert-success rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `
+                <i class="bi bi-check-circle-fill me-1"></i>
+                <strong>Descuento de ${fmt(totalDescuento)} aplicado AL TOTAL:</strong>
+                Ya se restó directamente del contrato. El cliente deberá cubrir únicamente <strong>${fmt(saldoRestante)}</strong> en abonos.
+            `;
+        }
+
+        // 6. Abrir modal
+        const modal = new bootstrap.Modal(document.getElementById('modalResumenVenta'));
+        modal.show();
+    }
+
+    function confirmarYGuardarVenta() {
+        const btn = document.getElementById('btnConfirmarCierreVenta');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Guardando...';
+        }
+
+        // Cierra el modal y llama a tu función original de guardado en el POS
+        const modalEl = document.getElementById('modalResumenVenta');
+        const modalInstance = bootstrap.Modal.getInstance(modalEl);
+        if (modalInstance) modalInstance.hide();
+
+        // ⚠️ Reemplaza "guardarVenta()" por el nombre exacto de tu función que hace el fetch/submit al backend
+        guardarVenta();
+    }
+
+
     const puedeDescontarPOS  = @json($puedeDescontarPOS);
     const esEdicionVenta     = @json($esEdicion);
     const abonosPreviosVenta = @json(floatval($abonosPrevios ?? 0));
@@ -1507,32 +1641,81 @@
 
         ocultarOverlaysCarga();
 
-        const tipo = document.getElementById('tipo_venta').value;
-        const anticipo = parseFloat(document.getElementById('anticipo').value) || 0;
-        const totalVenta = parseFloat(document.getElementById('input_total').value) || 0;
+        const tipo       = document.getElementById('tipo_venta').value;
+        const meses      = parseInt(document.getElementById('num_pagos').value) || 1;
+        const frecuencia = document.getElementById('frecuencia_nombre').value || 'Semanal';
+        const anticipo   = parseFloat(document.getElementById('anticipo').value) || 0;
+        const cuota      = parseFloat(document.getElementById('input_cuota').value) || 0;
+        const tipoDesc   = document.getElementById('select_tipo_descuento')?.value || 'solo_pronto_pago';
+        const plazoPromo = parseInt(document.getElementById('select_plazo_promocion')?.value || 0);
+
+        let subtotalSinDesc = 0;
+        let totalDescuento  = 0;
+
+        carrito.forEach(item => {
+            const cant   = parseInt(item.cantidad) || 1;
+            const precio = obtenerPrecioUnitarioItem(item, tipo, meses);
+            const desc   = parseFloat(item.descuento) || 0;
+            subtotalSinDesc += (precio * cant);
+            totalDescuento  += desc;
+        });
+
+        const totalVenta    = parseFloat(document.getElementById('input_total').value) || 0;
         const saldoRestante = Math.max(0, totalVenta - anticipo - abonosPreviosVenta);
+        const aplicaAlTotal = (tipoDesc === 'todos_meses' || tipoDesc === 'solo_total');
+
+        const fmt = (n) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
         document.getElementById('txt_titulo_resumen').innerText = esEdicionVenta
             ? 'Confirmar Cambios en la Venta'
             : ((tipo === 'Contado') ? 'Resumen de Venta de Contado' : 'Resumen de Venta a Crédito');
 
         document.getElementById('resumen_cliente_nombre').innerText = document.getElementById('lbl_cliente_nombre').innerText;
-        document.getElementById('resumen_forma_pago').innerText = document.getElementById('lbl_forma_pago').innerText;
-        document.getElementById('resumen_total_venta').innerText = `$${totalVenta.toFixed(2)}`;
+        document.getElementById('resumen_forma_pago').innerText     = document.getElementById('lbl_forma_pago').innerText;
+        document.getElementById('resSubtotal').innerText            = fmt(subtotalSinDesc);
+        document.getElementById('resumen_total_venta').innerText    = fmt(totalVenta);
+        document.getElementById('resAnticipo').innerText            = '-' + fmt(anticipo);
+        document.getElementById('resumen_saldo_restante').innerText = fmt(saldoRestante);
+        document.getElementById('resPlanTexto').innerText           = `${meses} pagos (${frecuencia})`;
+        document.getElementById('resCuotaTexto').innerText          = fmt(cuota);
 
-        const elemSaldo = document.getElementById('resumen_saldo_restante');
-        if (elemSaldo) {
-            elemSaldo.innerText = `$${saldoRestante.toFixed(2)}`;
+        const filaDesc = document.getElementById('filaResDescDirecto');
+        if (aplicaAlTotal && totalDescuento > 0) {
+            filaDesc.style.setProperty('display', 'flex', 'important');
+            document.getElementById('resDescDirecto').innerText = '-' + fmt(totalDescuento);
+        } else {
+            filaDesc.style.setProperty('display', 'none', 'important');
+        }
+
+        const alerta = document.getElementById('resAlertaDescuento');
+        if (totalDescuento <= 0) {
+            alerta.className = 'alert alert-secondary rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `<i class="bi bi-info-circle-fill me-1"></i> <strong>Sin descuento aplicado:</strong> La venta se cerrará con su precio normal.`;
+        } else if (tipoDesc === 'solo_pronto_pago') {
+            alerta.className = 'alert alert-warning rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                <strong>Descuento de ${fmt(totalDescuento)} SOLO en Pronto Pago:</strong>
+                NO se descuenta del Total del contrato (${fmt(totalVenta)}).
+                ${plazoPromo > 0 ? `El cliente solo recibe este ahorro si liquida antes del <strong>Mes ${plazoPromo}</strong>.` : 'Selecciona un plazo de promoción.'}
+            `;
+        } else {
+            alerta.className = 'alert alert-success rounded-3 mb-3 p-3 small';
+            alerta.innerHTML = `
+                <i class="bi bi-check-circle-fill me-1"></i>
+                <strong>Descuento de ${fmt(totalDescuento)} aplicado AL TOTAL:</strong>
+                Ya se restó directamente del contrato. El cliente deberá cubrir únicamente <strong>${fmt(saldoRestante)}</strong> en abonos.
+            `;
         }
 
         document.getElementById('btn_pdf_ticket').disabled = true;
         document.getElementById('btn_pdf_boletas').disabled = true;
-        
+
         const btnAceptar = document.getElementById('btn_confirmar_guardar');
         btnAceptar.disabled = false;
         btnAceptar.innerHTML = esEdicionVenta
             ? '<i class="bi bi-check-lg me-1"></i> Guardar Cambios'
-            : '<i class="bi bi-check-lg me-1"></i> Aceptar Venta';
+            : '<i class="bi bi-check-lg me-1"></i> Confirmar y Guardar';
 
         const modalResumenEl = document.getElementById('modalResumenVenta');
         const modalResumen = bootstrap.Modal.getInstance(modalResumenEl) || new bootstrap.Modal(modalResumenEl);
@@ -1738,5 +1921,94 @@
         articulosFiltrados = [...articulosDB];
         renderizarTablaCatalogoModal();
     });
+
+    function abrirResumenVenta() {
+    // 1. Validación básica antes de mostrar el modal
+    if (!carrito || carrito.length === 0) {
+        alert('Agrega al menos un artículo para cerrar la venta.');
+        return;
+    }
+
+    // 2. Obtener valores actuales del formulario (ajusta los IDs si varían en tu pos.blade.php)
+    const selectCliente = document.getElementById('cliente_id');
+    const nombreCliente = selectCliente && selectCliente.selectedOptions.length > 0
+        ? selectCliente.selectedOptions[0].text
+        : 'Cliente seleccionado';
+
+    const tipoVenta   = document.getElementById('tipo_venta')?.value || 'Credito';
+    const tipoDesc    = document.getElementById('tipo_descuento')?.value || 'solo_pronto_pago';
+    const plazoPromo  = parseInt(document.getElementById('plazo_promocion_meses')?.value || 0);
+    const numPagos    = parseInt(document.getElementById('num_pagos')?.value || 1);
+    const frecuencia  = document.getElementById('frecuencia_nombre')?.value || 'Semanal';
+    const anticipo    = parseFloat(document.getElementById('anticipo')?.value || 0);
+    const cuota       = parseFloat(document.getElementById('cuota_pago')?.value || 0);
+
+    // 3. Calcular totales desde el carrito
+    let subtotalSinDesc = 0;
+    let totalDescuento  = 0;
+
+    carrito.forEach(item => {
+        const cant   = parseInt(item.cantidad) || 1;
+        const precio = parseFloat(item.precio_unitario ?? item.precio ?? 0);
+        const desc   = parseFloat(item.descuento) || 0;
+
+        subtotalSinDesc += (precio * cant);
+        totalDescuento  += desc;
+    });
+
+    const aplicaAlTotal = (tipoDesc === 'todos_meses' || tipoDesc === 'solo_total');
+    const totalContrato = aplicaAlTotal ? Math.max(0, subtotalSinDesc - totalDescuento) : subtotalSinDesc;
+    const saldoRestante = Math.max(0, totalContrato - anticipo);
+
+    // 4. Llenar datos en el modal
+    const fmt = (n) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    document.getElementById('resCliente').innerText       = nombreCliente;
+    document.getElementById('resTipoVenta').innerText     = tipoVenta;
+    document.getElementById('resSubtotal').innerText      = fmt(subtotalSinDesc);
+    document.getElementById('resTotalContrato').innerText = fmt(totalContrato);
+    document.getElementById('resAnticipo').innerText      = '-' + fmt(anticipo);
+    document.getElementById('resSaldoRestante').innerText = fmt(saldoRestante);
+    document.getElementById('resPlanTexto').innerText     = `${numPagos} pagos (${frecuencia})`;
+    document.getElementById('resCuotaTexto').innerText    = fmt(cuota);
+
+    // Mostrar/ocultar fila de descuento directo
+    const filaDesc = document.getElementById('filaResDescDirecto');
+    if (aplicaAlTotal && totalDescuento > 0) {
+        filaDesc.style.setProperty('display', 'flex', 'important');
+        document.getElementById('resDescDirecto').innerText = '-' + fmt(totalDescuento);
+    } else {
+        filaDesc.style.setProperty('display', 'none', 'important');
+    }
+
+    // 5. Mensaje claro según cómo aplicó el descuento
+    const alerta = document.getElementById('resAlertaDescuento');
+    if (totalDescuento <= 0) {
+        alerta.className = 'alert alert-secondary rounded-3 mb-3 p-3 small';
+        alerta.innerHTML = `<i class="bi bi-info-circle-fill me-1"></i> <strong>Sin descuento aplicado:</strong> La venta se cerrará con su precio normal.`;
+    } else if (tipoDesc === 'solo_pronto_pago') {
+        alerta.className = 'alert alert-warning rounded-3 mb-3 p-3 small';
+        alerta.innerHTML = `
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <strong>Descuento de ${fmt(totalDescuento)} SOLO en Pronto Pago:</strong>
+            NO se descuenta del Total del contrato (${fmt(totalContrato)}).
+            El cliente solo recibe este ahorro si liquida antes del <strong>Mes ${plazoPromo}</strong>.
+        `;
+    } else {
+        alerta.className = 'alert alert-success rounded-3 mb-3 p-3 small';
+        alerta.innerHTML = `
+            <i class="bi bi-check-circle-fill me-1"></i>
+            <strong>Descuento de ${fmt(totalDescuento)} aplicado AL TOTAL:</strong>
+            Ya se restó directamente del contrato. El cliente deberá cubrir únicamente <strong>${fmt(saldoRestante)}</strong> en abonos.
+        `;
+    }
+
+    // 6. Abrir modal
+    const modal = new bootstrap.Modal(document.getElementById('modalResumenVenta'));
+    modal.show();
+}
+
 </script>
+
+
 @endsection

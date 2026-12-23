@@ -143,61 +143,61 @@
     @endif
     
     <!-- BLOQUE: OPERACIONES EN CAMPO -->
-            @php
-                // Obtener coordenadas desde latitud/longitud o desde el string ubicacion "lat,lng"
-                $coordsDestino = '';
-                if (!empty($cliente->latitud) && !empty($cliente->longitud)) {
-                    $coordsDestino = trim($cliente->latitud) . ',' . trim($cliente->longitud);
-                } elseif (!empty($cliente->ubicacion) && str_contains($cliente->ubicacion, ',')) {
-                    $coordsDestino = str_replace(' ', '', $cliente->ubicacion);
-                }
+    @php
+        $coordsDestino = '';
+        if (!empty($cliente->latitud) && !empty($cliente->longitud)) {
+            $coordsDestino = trim($cliente->latitud) . ',' . trim($cliente->longitud);
+        } elseif (!empty($cliente->ubicacion) && str_contains($cliente->ubicacion, ',')) {
+            $coordsDestino = str_replace(' ', '', $cliente->ubicacion);
+        }
 
-                $telClienteLimpio = preg_replace('/\D/', '', (string) ($cliente->telefono ?? ''));
-                if (strlen($telClienteLimpio) === 10) {
-                    $telClienteLimpio = '52' . $telClienteLimpio;
-                }
-                $msgEnCamino = "Hola {$cliente->nombre}, te saluda {$cobradorAsignado} de Muebles Hernández. Te aviso que ya voy en camino para tu visita de cobranza.";
-            @endphp
+        $telClienteLimpio = preg_replace('/\D/', '', (string) ($cliente->telefono ?? ''));
+        if (strlen($telClienteLimpio) === 10) {
+            $telClienteLimpio = '52' . $telClienteLimpio;
+        }
+        $msgEnCamino = "Hola {$cliente->nombre}, te saluda {$cobradorAsignado} de Muebles Hernández. Te aviso que ya voy en camino para tu visita de cobranza.";
+    @endphp
 
-            <div class="row g-2 mb-3">
-                <div class="col-6 col-md-3">
-                    <button type="button"
-                            class="btn btn-light border fw-bold rounded-3 shadow-sm text-dark w-100 py-2 d-flex align-items-center justify-content-center"
-                            id="btnFijarGPS"
-                            onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
-                        <i class="bi bi-pin-map-fill text-danger me-1"></i> Fijar GPS
-                    </button>
-                </div>
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <button type="button"
+                    class="btn btn-light border fw-bold rounded-3 shadow-sm text-dark w-100 py-2 d-flex align-items-center justify-content-center"
+                    id="btnFijarGPS"
+                    onclick="capturarUbicacionGPS('{{ $cliente->id ?? $venta->cliente_id }}')">
+                <i class="bi bi-pin-map-fill text-danger me-1"></i> Fijar GPS
+            </button>
+        </div>
 
-                @if($coordsDestino !== '')
-                    <div class="col-6 col-md-3">
-                        <a href="https://www.google.com/maps/dir/?api=1&destination={{ $coordsDestino }}&travelmode=driving"
-                        target="_blank"
-                        class="btn btn-outline-primary fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
-                            <i class="bi bi-geo-alt-fill me-1"></i> Cómo llegar
-                        </a>
-                    </div>
-                @endif
-
-                @if(strlen($telClienteLimpio) >= 12)
-                    <div class="col-6 col-md-3">
-                        <a href="https://api.whatsapp.com/send?phone={{ $telClienteLimpio }}&text={{ rawurlencode($msgEnCamino) }}"
-                        target="_blank"
-                        class="btn btn-outline-success fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
-                            <i class="bi bi-whatsapp me-1"></i> Voy en camino
-                        </a>
-                    </div>
-                @endif
-
-                <div class="col-6 col-md-3">
-                    <button type="button"
-                            class="btn btn-primary text-white fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center"
-                            data-bs-toggle="modal"
-                            data-bs-target="#modalEvidencias">
-                        <i class="bi bi-camera-fill me-1"></i> Evidencias
-                    </button>
-                </div>
+        @if($coordsDestino !== '')
+            <div class="col-6 col-md-3">
+                <a href="https://www.google.com/maps/dir/?api=1&destination={{ $coordsDestino }}&travelmode=driving"
+                   target="_blank"
+                   class="btn btn-outline-primary fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
+                    <i class="bi bi-geo-alt-fill me-1"></i> Cómo llegar
+                </a>
             </div>
+        @endif
+
+        @if(strlen($telClienteLimpio) >= 12)
+            <div class="col-6 col-md-3">
+                <a href="https://api.whatsapp.com/send?phone={{ $telClienteLimpio }}&text={{ rawurlencode($msgEnCamino) }}"
+                   target="_blank"
+                   class="btn btn-outline-success fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center">
+                    <i class="bi bi-whatsapp me-1"></i> Voy en camino
+                </a>
+            </div>
+        @endif
+
+        <div class="col-6 col-md-3">
+            <button type="button"
+                    class="btn btn-primary text-white fw-bold rounded-3 shadow-sm w-100 py-2 d-flex align-items-center justify-content-center"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modalEvidencias">
+                <i class="bi bi-camera-fill me-1"></i> Evidencias
+            </button>
+        </div>
+    </div>
+    <div id="statusGPS" class="small mb-3"></div>
 
     <!-- CAJAS ESTADÍSTICAS DE LA CUENTA -->
     <div class="row g-2 mb-4">
@@ -501,31 +501,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                @php
-                    $descArticulo   = floatval($art->descuento ?? 0);
-                    $tipoDescVenta  = $venta->tipo_descuento ?? 'solo_pronto_pago';
-                    $plazoPromo     = intval($venta->plazo_promocion_meses ?? 0);
-
-                    $aplicaEnEsteMes = ($tipoDescVenta === 'todos_meses')
-                        || ($tipoDescVenta === 'solo_pronto_pago' && $plazoPromo > 0 && $mes <= $plazoPromo);
-
-                    if ($preciosGuardados->has($mes)) {
-                        $pLiquido = floatval($preciosGuardados[$mes]->precio_total);
-                    } else {
-                        $porcentajes = [1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15, 7 => 10, 8 => 5];
-                        $pct = $porcentajes[$mes] ?? 0;
-                        $pLiquido = $pBase - ($pBase * ($pct / 100));
-                    }
-
-                    if ($aplicaEnEsteMes && $descArticulo > 0) {
-                        $pLiquido = max(0, $pLiquido - $descArticulo);
-                    }
-
-                    $ahorro = max(0, $pBase - $pLiquido);
-                    $etiquetaDesc = $ahorro > 0 ? '-$' . number_format($ahorro, 2) : '$0.00';
-                @endphp
-
-                @forelse($detallesVenta as $art)
+                @forelse($detallesArticulos as $art)
                     @php
                         $pBase = floatval($art->precio_unitario ?? 0);
                         $articuloId = $art->articulo_id ?? null;
@@ -543,6 +519,10 @@
                                 ->get()
                                 ->keyBy('meses')
                             : collect();
+
+                        $descArticulo  = floatval($art->descuento ?? 0);
+                        $tipoDescVenta = $venta->tipo_descuento ?? 'solo_pronto_pago';
+                        $plazoPromo    = intval($venta->plazo_promocion_meses ?? 0);
                     @endphp
 
                     <div class="bg-light p-3 rounded-3 mb-3 border">
@@ -563,16 +543,23 @@
                             <tbody>
                                 @for($mes = 1; $mes <= 12; $mes++)
                                     @php
+                                        $aplicaEnEsteMes = ($tipoDescVenta === 'todos_meses')
+                                            || ($tipoDescVenta === 'solo_pronto_pago' && $plazoPromo > 0 && $mes <= $plazoPromo);
+
                                         if ($preciosGuardados->has($mes)) {
                                             $pLiquido = floatval($preciosGuardados[$mes]->precio_total);
-                                            $ahorro = max(0, $pBase - $pLiquido);
-                                            $etiquetaDesc = $ahorro > 0 ? '-$' . number_format($ahorro, 2) : '$0.00';
                                         } else {
                                             $porcentajes = [1 => 40, 2 => 35, 3 => 30, 4 => 25, 5 => 20, 6 => 15, 7 => 10, 8 => 5];
                                             $pct = $porcentajes[$mes] ?? 0;
                                             $pLiquido = $pBase - ($pBase * ($pct / 100));
-                                            $etiquetaDesc = $pct > 0 ? "-{$pct}%" : '0%';
                                         }
+
+                                        if ($aplicaEnEsteMes && $descArticulo > 0) {
+                                            $pLiquido = max(0, $pLiquido - $descArticulo);
+                                        }
+
+                                        $ahorro = max(0, $pBase - $pLiquido);
+                                        $etiquetaDesc = $ahorro > 0 ? '-$' . number_format($ahorro, 2) : '$0.00';
                                     @endphp
                                     <tr>
                                         <td class="fw-bold text-secondary">Mes {{ $mes }}</td>
@@ -901,7 +888,9 @@
             return;
         }
 
-        status.innerHTML = '<span class="text-primary"><i class="bi bi-hourglass-split"></i> Obteniendo coordenadas...</span>';
+        if (status) {
+            status.innerHTML = '<span class="text-primary"><i class="bi bi-hourglass-split"></i> Obteniendo coordenadas...</span>';
+        }
 
         navigator.geolocation.getCurrentPosition(function(position) {
             const lat = position.coords.latitude;
@@ -917,12 +906,14 @@
             })
             .then(res => res.json())
             .then(data => {
-                if(data.success) {
+                if(data.success && status) {
                     status.innerHTML = `<span class="text-success fw-bold"><i class="bi bi-check-circle-fill"></i> GPS Guardado: ${data.ubicacion}</span>`;
                 }
             });
         }, function(error) {
-            status.innerHTML = '<span class="text-danger">Error al obtener ubicación GPS. Verifique los permisos del navegador.</span>';
+            if (status) {
+                status.innerHTML = '<span class="text-danger">Error al obtener ubicación GPS. Verifique los permisos del navegador.</span>';
+            }
         });
     }
 
