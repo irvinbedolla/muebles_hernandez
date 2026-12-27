@@ -492,6 +492,9 @@ class AbonoController extends Controller
                 if (Schema::hasColumn('ventas', 'saldo_restante'))     $dataUpdate['saldo_restante'] = 0;
                 if (Schema::hasColumn('ventas', 'venta_restante'))     $dataUpdate['venta_restante'] = 0;
                 if (Schema::hasColumn('ventas', 'fecha_proximo_pago')) $dataUpdate['fecha_proximo_pago'] = null;
+                if (Schema::hasColumn('ventas', 'fecha_final_pago')) {
+                    $dataUpdate['fecha_final_pago'] = ($nuevoSaldo <= 0) ? null : $nuevaFechaPago;
+                }
                 if (Schema::hasColumn('ventas', 'nota_cobranza'))      $dataUpdate['nota_cobranza'] = null;
 
                 DB::table('ventas')->where('id', $venta->id)->update($dataUpdate);
@@ -501,7 +504,23 @@ class AbonoController extends Controller
                 if ($frecuenciaDias <= 0) $frecuenciaDias = 7;
 
                 if ($tipoReagendar == 'auto') {
-                    $nuevaFechaPago = Carbon::parse($fechaAbono)->addDays($frecuenciaDias)->format('Y-m-d');
+                    // Base: la fecha que ya tenía programada la venta (ej. Lunes)
+                    $fechaBaseStr = !empty($venta->fecha_proximo_pago)
+                        ? $venta->fecha_proximo_pago
+                        : (!empty($venta->fecha_final_pago) ? $venta->fecha_final_pago : $fechaAbono);
+
+                    $proximaFecha = Carbon::parse($fechaBaseStr);
+                    $fechaPago    = Carbon::parse($fechaAbono);
+
+                    if ($proximaFecha->lte($fechaPago)) {
+                        while ($proximaFecha->lte($fechaPago)) {
+                            $proximaFecha->addDays($frecuenciaDias);
+                        }
+                    } else {
+                        $proximaFecha->addDays($frecuenciaDias);
+                    }
+
+                    $nuevaFechaPago = $proximaFecha->format('Y-m-d');
                 } else {
                     $nuevaFechaPago = $request->input('fecha_reagendar', $fechaAbono);
                 }

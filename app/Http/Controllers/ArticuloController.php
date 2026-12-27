@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class ArticuloController extends Controller
 {
@@ -201,6 +202,7 @@ class ArticuloController extends Controller
             'porcentaje'    => 'nullable|numeric|min:0',
             'stock_inicial' => 'required|integer|min:0',
             'stock_min'     => 'required|integer|min:0',
+            'imagen'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         // Dentro de store() en ArticuloController.php (después de $request->validate)
@@ -237,13 +239,18 @@ class ArticuloController extends Controller
                 $pcredito = floatval($request->pcredito);
                 $pcontado = floatval($request->pcontado);
 
-                // Calcula el porcentaje y lo acota a 999.99 para respetar DECIMAL(5,2) en MySQL
                 $porcentajeCalc = ($pcompra > 0 && $pcredito >= $pcompra)
                     ? (($pcredito - $pcompra) / $pcompra) * 100
                     : 0;
                 $porcentaje = min(999.99, round($porcentajeCalc, 2));
 
-                // 1. Crear artículo
+                // Subir imagen primero si viene en el formulario
+                $rutaImagen = null;
+                if ($request->hasFile('imagen')) {
+                    $rutaImagen = $request->file('imagen')->store('articulos', 'public');
+                }
+
+                // 1. Crear artículo ya con la columna 'imagen'
                 $articulo = Articulo::create([
                     'id'          => Str::uuid()->toString(),
                     'nombre'      => mb_strtoupper(trim($request->nombre)),
@@ -252,6 +259,7 @@ class ArticuloController extends Controller
                     'barras'      => $request->barras,
                     'n_serie'     => $request->n_serie,
                     'descripcion' => $request->descripcion,
+                    'imagen'      => $rutaImagen, // <-- ahora sí se guarda en BD
                     'categoria'   => $request->categoria,
                     'pcompra'     => $pcompra,
                     'pcontado'    => $pcontado,
@@ -259,6 +267,16 @@ class ArticuloController extends Controller
                     'porcentaje'  => $porcentaje,
                     'stock_min'   => $request->stock_min,
                 ]);
+
+                if ($request->hasFile('imagen')) {
+                    // Si es update() y ya tenía imagen, borramos la anterior
+                    if (isset($articulo) && !empty($articulo->imagen)) {
+                        Storage::disk('public')->delete($articulo->imagen);
+                    }
+
+                    $rutaImagen = $request->file('imagen')->store('articulos', 'public');
+                    $articulo->imagen = $rutaImagen;
+                }
 
                 // 2. Crear stock inicial en Almacén General (user_id = null)
                 InventarioStock::create([
@@ -310,6 +328,7 @@ class ArticuloController extends Controller
             'pcontado'   => 'required|numeric|min:0',
             'porcentaje' => 'nullable|numeric|min:0',
             'stock_min'  => 'required|integer|min:0',
+            'imagen'     => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         // Dentro de store() en ArticuloController.php (después de $request->validate)
@@ -354,7 +373,7 @@ class ArticuloController extends Controller
                     : (($pcompra > 0 && $pcredito >= $pcompra) ? (($pcredito - $pcompra) / $pcompra) * 100 : 0);
                 $porcentaje = min(999.99, round($porcentajeCalc, 2));
 
-                $articulo->update([
+                $datosActualizar = [
                     'nombre'      => mb_strtoupper(trim($request->nombre)),
                     'marca'       => $request->marca,
                     'modelo'      => $request->modelo,
@@ -367,7 +386,16 @@ class ArticuloController extends Controller
                     'pcredito'    => $pcredito,
                     'porcentaje'  => $porcentaje,
                     'stock_min'   => $request->stock_min,
-                ]);
+                ];
+
+                if ($request->hasFile('imagen')) {
+                    if (!empty($articulo->imagen)) {
+                        Storage::disk('public')->delete($articulo->imagen);
+                    }
+                    $datosActualizar['imagen'] = $request->file('imagen')->store('articulos', 'public');
+                }
+
+                $articulo->update($datosActualizar);
 
                 // Re-calcular o actualizar la tabla de precios partiendo de $pcredito
                 $this->generarPreciosCredito($articulo->id, $pcredito, $request->input('precios_custom', []));

@@ -255,6 +255,137 @@
         </div>
     </div>
 
+    <!-- RESUMEN DESGLOSADO DE VENTAS -->
+    @if(isset($resumenVentas))
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-3 p-md-4 mb-4">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <h6 class="fw-bold text-dark m-0">
+                <i class="bi bi-graph-up-arrow text-primary me-2"></i>Resumen Desglosado de Ventas
+            </h6>
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle rounded-pill px-3 py-1">
+                Filtro: {{ $filtro ?? 'Abierta' }}
+            </span>
+        </div>
+
+        <!-- FILA 1: CONTADO Y CRÉDITO -->
+        <div class="row g-3 mb-3">
+            <!-- Ventas a Contado -->
+            <div class="col-12 col-lg-5">
+                <div class="border rounded-4 p-3 h-100 shadow-sm" style="border-left: 5px solid #198754 !important;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-success small">
+                            <i class="bi bi-cash-stack me-1"></i> Ventas a Contado
+                        </span>
+                        <span class="badge bg-success rounded-pill px-3 py-1 fs-6">
+                            ${{ number_format($resumenVentas['contado_total'], 2) }}
+                        </span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 text-center bg-light">
+                                <small class="text-muted text-uppercase d-block" style="font-size: 0.7rem;">Total Contado</small>
+                                <strong class="text-dark">${{ number_format($resumenVentas['contado_total'], 2) }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="border rounded-3 p-2 text-center bg-light">
+                                <small class="text-muted text-uppercase d-block" style="font-size: 0.7rem;">Cantidad</small>
+                                <strong class="text-dark">{{ $resumenVentas['contado_cant'] }} {{ $resumenVentas['contado_cant'] === 1 ? 'venta' : 'ventas' }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ventas a Crédito -->
+            <div class="col-12 col-lg-7">
+                <div class="border rounded-4 p-3 h-100 shadow-sm" style="border-left: 5px solid #ffc107 !important;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-dark small">
+                            <i class="bi bi-credit-card-2-front text-warning me-1"></i> Ventas a Crédito
+                        </span>
+                        <span class="badge bg-warning text-dark rounded-pill px-3 py-1 fs-6">
+                            ${{ number_format($resumenVentas['credito_total'], 2) }}
+                        </span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="border rounded-3 p-2 text-center bg-light">
+                                <small class="text-muted text-uppercase d-block" style="font-size: 0.68rem;">Anticipos</small>
+                                <strong class="text-success">${{ number_format($resumenVentas['credito_anticipo'], 2) }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded-3 p-2 text-center bg-light">
+                                <small class="text-muted text-uppercase d-block" style="font-size: 0.68rem;">Por Cobrar</small>
+                                <strong class="text-danger">${{ number_format($resumenVentas['credito_saldo'], 2) }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="border rounded-3 p-2 text-center bg-light">
+                                <small class="text-muted text-uppercase d-block" style="font-size: 0.68rem;">Cantidad</small>
+                                <strong class="text-dark">{{ $resumenVentas['credito_cant'] }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FILA 2: DESGLOSE POR FORMA DE PAGO -->
+        <div class="border rounded-4 p-3 mb-3 shadow-sm" style="border-left: 5px solid #0dcaf0 !important;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span class="fw-bold text-dark small">
+                    <i class="bi bi-wallet2 text-info me-1"></i> Desglose por Forma de Pago
+                </span>
+                <span class="badge bg-info text-dark rounded-pill px-3 py-1">
+                    Total Formas de Pago: ${{ number_format($resumenVentas['total_formas_pago'], 2) }}
+                </span>
+            </div>
+            <div class="row g-2">
+                <div class="col-12 col-sm-4">
+                    <div class="border rounded-3 p-2 text-center bg-light">
+                        <small class="text-muted text-uppercase d-block" style="font-size: 0.72rem;">
+                            <i class="bi bi-cash text-success me-1"></i> Efectivo
+                        </small>
+                        <strong class="text-dark fs-6">${{ number_format($resumenVentas['efectivo_total'], 2) }}</strong>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="border rounded-3 p-2 text-center bg-light">
+                        <small class="text-muted text-uppercase d-block" style="font-size: 0.72rem;">
+                            <i class="bi bi-credit-card text-primary me-1"></i> Pago con Tarjeta
+                        </small>
+                        <strong class="text-dark fs-6">${{ number_format($resumenVentas['tarjeta_total'], 2) }}</strong>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-4">
+                    <div class="border rounded-3 p-2 text-center bg-light">
+                        <small class="text-muted text-uppercase d-block" style="font-size: 0.72rem;">
+                            <i class="bi bi-bank text-warning me-1"></i> Transferencia
+                        </small>
+                        <strong class="text-dark fs-6">${{ number_format($resumenVentas['transferencia_total'], 2) }}</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RESUMEN INFERIOR -->
+        <div class="small text-muted mb-2 px-1">
+            Total Contado: <strong class="text-dark">${{ number_format($resumenVentas['contado_total'], 2) }}</strong>
+            <span class="mx-2">|</span>
+            Total Crédito: <strong class="text-dark">${{ number_format($resumenVentas['credito_total'], 2) }}</strong>
+            <span class="mx-2">|</span>
+            Total Ventas: <strong class="text-dark">{{ $resumenVentas['contado_cant'] + $resumenVentas['credito_cant'] }}</strong>
+        </div>
+
+        <!-- BANNER GRAN TOTAL VENTAS (COLORES DEL SISTEMA) -->
+        <div class="rounded-4 py-3 px-4 text-center text-white fw-bold fs-5 shadow-sm bg-primary">
+            <i class="bi bi-cash-coin me-2"></i>GRAN TOTAL VENTAS: ${{ number_format($resumenVentas['gran_total'], 2) }}
+        </div>
+    </div>
+    @endif
+
     <!-- MODAL DE ADVERTENCIA PARA EDICIÓN / CANCELACIÓN DE VENTA (SOLO PENDIENTES) -->
     @if($puedeEditarVenta)
         <div class="modal fade" id="modalAdvertenciaEdicion" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">

@@ -30,6 +30,12 @@
                 <button type="button" class="btn btn-outline-secondary rounded-3 fw-bold px-3 py-2" onclick="window.location.reload();">
                     <i class="bi bi-arrow-clockwise"></i>
                 </button>
+                @if($cuentas->count() > 0)
+                    <a href="{{ route('rutas.ordenarAgenda', ['fecha' => $fechaSeleccionada, 'cobrador_id' => $cobradorId]) }}"
+                    class="btn btn-warning text-dark rounded-3 fw-bold px-3 py-2">
+                        <i class="bi bi-list-ol me-1"></i> Ordenar Cobros
+                    </a>
+                @endif
             </div>
         </div>
 

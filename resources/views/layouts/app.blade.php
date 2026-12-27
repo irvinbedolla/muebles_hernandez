@@ -311,6 +311,36 @@
         </div>
     </div>
 
+    <!-- MODAL VER IMAGEN DEL ARTÍCULO (BAJO DEMANDA) -->
+    <div class="modal fade" id="modalVerFotoArticulo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-md">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title fw-bold text-dark text-truncate" id="titulo_foto_articulo">Foto del Artículo</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body text-center p-3">
+                    <!-- Spinner mientras descarga la imagen -->
+                    <div id="spinner_foto_articulo" class="py-5 d-none">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="small text-muted mt-2 mb-0">Cargando imagen...</p>
+                    </div>
+
+                    <!-- La imagen empieza sin src para no consumir datos al abrir la página -->
+                    <img id="img_modal_articulo" src="" alt="Foto del artículo" class="img-fluid rounded-3 shadow-sm d-none" style="max-height: 70vh;">
+
+                    <!-- Mensaje si no carga -->
+                    <div id="error_foto_articulo" class="alert alert-warning small rounded-3 d-none mb-0">
+                        <i class="bi bi-exclamation-triangle me-1"></i> No se pudo cargar la imagen.
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light rounded-3 px-4 fw-bold" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         // FUNCIÓN UNIFICADA PARA OCULTAR / MOSTRAR SIDEBAR EN PC Y MÓVIL
@@ -347,6 +377,43 @@
                     mostrarCargando('Guardando cambios...', 'No cierre ni recargue la página.');
                 });
             });
+        });
+
+        window.verFotoArticulo = function(urlImagen, nombreArticulo) {
+            const modalEl  = document.getElementById('modalVerFotoArticulo');
+            const titulo   = document.getElementById('titulo_foto_articulo');
+            const img      = document.getElementById('img_modal_articulo');
+            const spinner  = document.getElementById('spinner_foto_articulo');
+            const errBox   = document.getElementById('error_foto_articulo');
+
+            titulo.innerText = nombreArticulo || 'Foto del Artículo';
+            img.classList.add('d-none');
+            errBox.classList.add('d-none');
+            spinner.classList.remove('d-none');
+
+            // Al asignar src recién se descarga la imagen
+            img.onload = function() {
+                spinner.classList.add('d-none');
+                img.classList.remove('d-none');
+            };
+            img.onerror = function() {
+                spinner.classList.add('d-none');
+                errBox.classList.remove('d-none');
+            };
+            img.src = urlImagen;
+
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+        };
+
+        // Limpia el src al cerrar el modal para liberar memoria en el celular
+        document.addEventListener('DOMContentLoaded', function() {
+            const modalEl = document.getElementById('modalVerFotoArticulo');
+            if (modalEl) {
+                modalEl.addEventListener('hidden.bs.modal', function() {
+                    document.getElementById('img_modal_articulo').src = '';
+                });
+            }
         });
     </script>
 </body>

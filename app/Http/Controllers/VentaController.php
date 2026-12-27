@@ -363,6 +363,42 @@ class VentaController extends Controller
             $query->whereRaw("DATE(v.fecha_venta) <= ?", [$fFin]);
         }
 
+
+        // ==========================================
+        // RESUMEN DESGLOSADO DE VENTAS (SIN ELIMINADAS)
+        // ==========================================
+        $baseResumen = (clone $query)->where('v.status', '!=', 'Eliminar');
+
+        $contadoQuery = (clone $baseResumen)->where('v.tipo_venta', 'Contado');
+        $creditoQuery = (clone $baseResumen)->where('v.tipo_venta', 'Credito');
+
+        $contadoTotal    = (float) (clone $contadoQuery)->sum('v.total');
+        $contadoCant     = (clone $contadoQuery)->count();
+
+        $creditoTotal    = (float) (clone $creditoQuery)->sum('v.total');
+        $creditoCant     = (clone $creditoQuery)->count();
+        $creditoAnticipo = (float) (clone $creditoQuery)->sum('v.anticipo');
+        $creditoSaldo    = (float) (clone $creditoQuery)->sum('v.saldo_restante');
+
+        // Desglose por Forma de Pago (sin eliminadas)
+        $efectivoTotal      = (float) (clone $baseResumen)->where('v.forma_pago', 'Efectivo')->sum('v.total');
+        $tarjetaTotal       = (float) (clone $baseResumen)->where('v.forma_pago', 'Tarjeta')->sum('v.total');
+        $transferenciaTotal = (float) (clone $baseResumen)->where('v.forma_pago', 'Transferencia')->sum('v.total');
+
+        $resumenVentas = [
+            'contado_total'       => $contadoTotal,
+            'contado_cant'        => $contadoCant,
+            'credito_total'       => $creditoTotal,
+            'credito_cant'        => $creditoCant,
+            'credito_anticipo'    => $creditoAnticipo,
+            'credito_saldo'       => $creditoSaldo,
+            'efectivo_total'      => $efectivoTotal,
+            'tarjeta_total'       => $tarjetaTotal,
+            'transferencia_total' => $transferenciaTotal,
+            'total_formas_pago'   => $efectivoTotal + $tarjetaTotal + $transferenciaTotal,
+            'gran_total'          => $contadoTotal + $creditoTotal,
+        ];
+
         $ventasPaginadas = $query->paginate($porPagina)->appends($request->all());
 
         $ventaIds = collect($ventasPaginadas->items())->pluck('id');
@@ -399,7 +435,7 @@ class VentaController extends Controller
 
         $ventas = $ventasPaginadas->setCollection($itemsTransformados);
 
-        return view('ventas.index', compact('ventas', 'filtro', 'busqueda'));
+        return view('ventas.index', compact('ventas', 'filtro', 'busqueda', 'resumenVentas'));
     }
 
     public function continuarPOS($id)

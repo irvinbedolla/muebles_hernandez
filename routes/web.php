@@ -121,6 +121,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/gastos/prestamos/historial/{id}', [GastoController::class, 'historialAbonosPrestamo'])->name('gastos.prestamos.historial');
     Route::delete('/gastos/eliminar', [GastoController::class, 'eliminarRegistro'])->name('gastos.eliminar');
 
+    Route::get('/rutas/{ruta}/ordenar', [RutaCobroController::class, 'ordenar'])->name('rutas.ordenar');
+    Route::post('/rutas/{ruta}/ordenar', [RutaCobroController::class, 'guardarOrden'])->name('rutas.guardarOrden');
+    Route::get('/rutas/ordenar-agenda', [RutaCobroController::class, 'ordenarAgenda'])->name('rutas.ordenarAgenda');
+
     Route::get('/ver-archivo/{path}', function ($path) {
         $path = ltrim($path, '/');
 

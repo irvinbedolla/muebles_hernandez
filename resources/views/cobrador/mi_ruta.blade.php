@@ -288,12 +288,28 @@
             let countCubiertos = 0;
             let totalCobradoHoy = 0;
             let totalPendienteHoy = 0;
+            let siguienteMarcado = false;
 
             listaCuentas.forEach(cta => {
                 const local = cobrosLocales[cta.venta_id];
                 const estaCubierto = Boolean(local || cta._visitado);
                 const esAtrasado = (cta._grupo === 'atrasados');
                 const diasAtraso = parseInt(cta.dias_atraso || 0);
+                const ordenNum = parseInt(cta.orden_cobro || 0);
+                const badgeOrden = ordenNum > 0
+                    ? `<span class="badge bg-primary rounded-pill me-1">#${ordenNum}</span>`
+                    : '';
+
+                const esSiguiente = !estaCubierto && !esAtrasado && !siguienteMarcado;
+                if (esSiguiente) siguienteMarcado = true;
+
+                const claseBordeCard = esSiguiente
+                    ? 'border border-2 border-primary shadow'
+                    : 'border-0 shadow-sm';
+
+                const badgeSiguiente = esSiguiente
+                    ? `<span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill ms-1">SIGUIENTE</span>`
+        : '';
 
                 if (local && local.status === 'Cobrado') {
                     totalCobradoHoy += parseFloat(local.monto || 0);
@@ -348,10 +364,10 @@
 
                 const htmlCard = `
                     <div class="col-12 tarjeta-ruta-movil" id="card_venta_${cta.venta_id}" data-search="${searchData}">
-                        <div class="card border-0 shadow-sm rounded-4 p-3 bg-white">
+                        <div class="card ${claseBordeCard} rounded-4 p-3 bg-white">
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <div>
-                                    <span class="badge bg-light text-dark border mb-1">Vta #${folio}</span>
+                                    ${badgeOrden}<span class="badge bg-light text-dark border mb-1">Vta #${folio}</span>${badgeSiguiente}
                                     <h6 class="fw-bold text-dark m-0">${cta.cliente_nombre || 'Cliente No Registrado'}</h6>
                                 </div>
                                 <span class="badge ${badgeClass} border rounded-pill px-3 py-1">

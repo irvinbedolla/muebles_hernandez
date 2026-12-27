@@ -133,7 +133,7 @@
     </form>
 </div>
 
-<!-- TABLA DE ARTÍCULOS (SIN MODALES DENTRO PARA EVITAR BLOQUEO EN MÓVIL) -->
+<!-- TABLA DE ARTÍCULOS -->
 <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -154,9 +154,7 @@
                             Stock Almacén
                         @endif
                     </th>
-                    @if(auth()->user()->tienePermiso('inventory.edit') || auth()->user()->tienePermiso('inventory.delete'))
-                        <th class="text-end pe-4 text-nowrap">Acciones</th>
-                    @endif
+                    <th class="text-end pe-4 text-nowrap">Acciones / Foto</th>
                 </tr>
             </thead>
             <tbody>
@@ -180,7 +178,6 @@
                         <td class="fw-bold text-primary text-nowrap">${{ number_format($art->pcredito, 2) }}</td>
                         
                         <!-- STOCK -->
-
                         <td class="text-center text-nowrap">
                             @if($esAdmin && !$usuarioSeleccionado)
                                 <div class="d-inline-flex align-items-center justify-content-center gap-1">
@@ -200,27 +197,36 @@
                             @endif
                         </td>
 
-                        <!-- ACCIONES SIEMPRE EN LÍNEA HORIZONTAL -->
-                        @if(auth()->user()->tienePermiso('inventory.edit') || auth()->user()->tienePermiso('inventory.delete'))
-                            <td class="text-end pe-4 text-nowrap">
-                                <div class="d-inline-flex align-items-center gap-1">
-                                    @if(auth()->user()->tienePermiso('inventory.edit'))
-                                        <a href="{{ route('articulos.edit', $art->id) }}" class="btn btn-sm btn-outline-primary rounded-circle" title="Editar">
-                                            <i class="bi bi-pencil"></i>
-                                        </a>
-                                    @endif
-                                    @if(auth()->user()->tienePermiso('inventory.delete'))
-                                        <form action="{{ route('articulos.destroy', $art->id) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Eliminar artículo?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Eliminar">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </form>
-                                    @endif
-                                </div>
-                            </td>
-                        @endif
+                        <!-- ACCIONES Y FOTO -->
+                        <td class="text-end pe-4 text-nowrap">
+                            <div class="d-inline-flex align-items-center gap-1">
+                                @if(!empty($art->imagen))
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary rounded-3 px-2 py-1"
+                                            title="Ver Foto"
+                                            onclick="verFotoArticulo('{{ route('archivo.ver', $art->imagen) }}', '{{ addslashes($art->nombre) }}')">
+                                        <i class="bi bi-image"></i> Ver Foto
+                                    </button>
+                                @else
+                                    <span class="badge bg-light text-muted border">Sin foto</span>
+                                @endif
+
+                                @if(auth()->user()->tienePermiso('inventory.edit'))
+                                    <a href="{{ route('articulos.edit', $art->id) }}" class="btn btn-sm btn-outline-primary rounded-circle" title="Editar">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                @endif
+                                @if(auth()->user()->tienePermiso('inventory.delete'))
+                                    <form action="{{ route('articulos.destroy', $art->id) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Eliminar artículo?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Eliminar">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                        </td>
                     </tr>
                 @empty
                     <tr>
@@ -240,7 +246,7 @@
     @endif
 </div>
 
-<!-- MODALES FUERA DE LA TABLA Y DE CONTENEDORES CON OVERFLOW-HIDDEN -->
+<!-- MODALES FUERA DE LA TABLA -->
 @if($esAdmin)
     @foreach($articulos as $art)
         @php
@@ -322,4 +328,64 @@
     @endforeach
 @endif
 
+<!-- MODAL VER IMAGEN DEL ARTÍCULO (BAJO DEMANDA) -->
+<div class="modal fade" id="modalVerFotoArticulo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-md">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="modal-title fw-bold text-dark text-truncate" id="titulo_foto_articulo">Foto del Artículo</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body text-center p-3">
+                <div id="spinner_foto_articulo" class="py-5 d-none">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="small text-muted mt-2 mb-0">Cargando imagen...</p>
+                </div>
+                <img id="img_modal_articulo" src="" alt="Foto del artículo" class="img-fluid rounded-3 shadow-sm d-none" style="max-height: 70vh;">
+                <div id="error_foto_articulo" class="alert alert-warning small rounded-3 d-none mb-0">
+                    <i class="bi bi-exclamation-triangle me-1"></i> No se pudo cargar la imagen.
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light rounded-3 px-4 fw-bold" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    window.verFotoArticulo = function(urlImagen, nombreArticulo) {
+        const modalEl  = document.getElementById('modalVerFotoArticulo');
+        const titulo   = document.getElementById('titulo_foto_articulo');
+        const img      = document.getElementById('img_modal_articulo');
+        const spinner  = document.getElementById('spinner_foto_articulo');
+        const errBox   = document.getElementById('error_foto_articulo');
+
+        titulo.innerText = nombreArticulo || 'Foto del Artículo';
+        img.classList.add('d-none');
+        errBox.classList.add('d-none');
+        spinner.classList.remove('d-none');
+
+        img.onload = function() {
+            spinner.classList.add('d-none');
+            img.classList.remove('d-none');
+        };
+        img.onerror = function() {
+            spinner.classList.add('d-none');
+            errBox.classList.remove('d-none');
+        };
+        img.src = urlImagen;
+
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const modalEl = document.getElementById('modalVerFotoArticulo');
+        if (modalEl) {
+            modalEl.addEventListener('hidden.bs.modal', function() {
+                document.getElementById('img_modal_articulo').src = '';
+            });
+        }
+    });
+</script>
 @endsection

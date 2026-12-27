@@ -77,7 +77,8 @@ class RutaCobroController extends Controller
                 'c.longitud',
                 'u.username as cobrador_nombre',
                 'c.referencias as cliente_referencias',
-                DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso")
+                DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso"),
+                'v.orden_cobro'
             )
             ->leftJoin('clientes as c', 'v.cliente_id', '=', 'c.id')
             ->leftJoin('users as u', 'v.cobrador_id', '=', 'u.id')
@@ -115,9 +116,12 @@ class RutaCobroController extends Controller
             $query->where('c.colonia', $coloniaFiltro);
         }
 
-        $cuentas = $query->orderBy('c.colonia', 'asc')
-                         ->orderByRaw("{$fechaCobroV} asc")
-                         ->get();
+        // En el orderBy (aplica tanto para Agenda como para Atrasados):
+        $cuentas = $query
+            ->orderByRaw('CASE WHEN v.orden_cobro IS NULL OR v.orden_cobro = 0 THEN 999999 ELSE v.orden_cobro END ASC')
+            ->orderBy('c.colonia', 'asc')
+            ->orderByRaw("{$fechaCobroV} asc")
+            ->get();
 
         // Contador total de atrasados (< hoy) para la pestaña roja
         $atrasadosQuery = DB::table('ventas')
@@ -331,7 +335,8 @@ class RutaCobroController extends Controller
                 'c.latitud',
                 'c.longitud',
                 'c.referencias as cliente_referencias',
-                DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso")
+                DB::raw("DATEDIFF('{$hoy}', {$fechaCobroV}) as dias_atraso"),// ✅ Lee el orden guardado desde Ordenar Cola
+                'v.orden_cobro',            
             )
             ->leftJoin('clientes as c', 'v.cliente_id', '=', 'c.id')
             ->where('v.cobrador_id', $user->id)
@@ -339,15 +344,17 @@ class RutaCobroController extends Controller
             ->where('v.saldo_restante', '>', 0)
             ->whereRaw("{$fechaCobroV} IS NOT NULL");
 
-        // 1. Solo cobros programados exactamente para HOY
+        // 1. Cobros de HOY respetando la cola fija
         $cuentasHoy = (clone $baseQuery)
             ->whereRaw("{$fechaCobroV} = ?", [$hoy])
+            ->orderByRaw('CASE WHEN v.orden_cobro IS NULL OR v.orden_cobro = 0 THEN 999999 ELSE v.orden_cobro END ASC')
             ->orderBy('c.colonia', 'asc')
             ->get();
 
-        // 2. Cuentas vencidas de días anteriores (< HOY)
+        // 2. Atrasadas respetando la cola fija
         $cuentasAtrasadas = (clone $baseQuery)
             ->whereRaw("{$fechaCobroV} < ?", [$hoy])
+            ->orderByRaw('CASE WHEN v.orden_cobro IS NULL OR v.orden_cobro = 0 THEN 999999 ELSE v.orden_cobro END ASC')
             ->orderBy('c.colonia', 'asc')
             ->orderByRaw("{$fechaCobroV} asc")
             ->get();
@@ -492,7 +499,27 @@ class RutaCobroController extends Controller
                         $venta->fecha_proximo_pago = null;
                     } else {
                         $dias = max(1, (int) ($venta->frecuencia_dias ?? 7));
-                        $nuevaFecha = Carbon::parse($fechaSoloFecha)->addDays($dias)->format('Y-m-d');
+
+                        // Tomar como base la fecha que ya tenía programada la venta (ej. Lunes)
+                        $fechaBaseStr = !empty($venta->fecha_proximo_pago)
+                            ? $venta->fecha_proximo_pago
+                            : (!empty($venta->fecha_final_pago) ? $venta->fecha_final_pago : $fechaSoloFecha);
+
+                        $proximaFecha = Carbon::parse($fechaBaseStr);
+                        $fechaPago    = Carbon::parse($fechaSoloFecha);
+
+                        if ($proximaFecha->lte($fechaPago)) {
+                            // Si ya venció o toca hoy, avanza de $dias en $dias hasta pasar la fecha de pago
+                            while ($proximaFecha->lte($fechaPago)) {
+                                $proximaFecha->addDays($dias);
+                            }
+                        } else {
+                            // Si pagó por adelantado (ej. era del Lunes y pagó el Sábado),
+                            // conserva su día fijo sumando $dias a su fecha original -> siguiente Lunes
+                            $proximaFecha->addDays($dias);
+                        }
+
+                        $nuevaFecha = $proximaFecha->format('Y-m-d');
                         $venta->fecha_proximo_pago = $nuevaFecha;
                         if (Schema::hasColumn('ventas', 'fecha_final_pago')) {
                             $venta->fecha_final_pago = $nuevaFecha;
@@ -609,5 +636,136 @@ class RutaCobroController extends Controller
         DB::table('ventas')->whereIn('id', $ids)->update($updateData);
 
         return back()->with('success', count($ids) . ' cuentas reagendadas para el ' . Carbon::parse($request->nueva_fecha)->format('d/m/Y') . '.');
+    }
+
+    public function ordenar($rutaId)
+    {
+        $ruta = DB::table('rutas')->where('id', $rutaId)->firstOrFail();
+
+        $clientes = DB::table('ruta_detalles as rd')
+            ->join('ventas as v', 'rd.venta_id', '=', 'v.id')
+            ->leftJoin('clientes as c', 'v.cliente_id', '=', 'c.id')
+            ->select(
+                'rd.id as detalle_id',
+                'rd.orden',
+                'v.folio',
+                'v.saldo_restante',
+                'v.pago_cuota',
+                DB::raw("COALESCE(c.nombre, 'SIN CLIENTE ASIGNADO') as nombre"),
+                'c.calle',
+                'c.colonia'
+            )
+            ->where('rd.ruta_id', $rutaId)
+            ->orderByRaw('CASE WHEN rd.orden IS NULL OR rd.orden = 0 THEN 999999 ELSE rd.orden END ASC')
+            ->orderBy('c.nombre', 'asc')
+            ->get();
+
+        return view('rutas.ordenar', compact('ruta', 'clientes'));
+    }
+
+    public function guardarOrden(Request $request, $rutaId)
+    {
+        $request->validate([
+            'orden'   => 'required|array',
+            'orden.*' => 'required',
+        ]);
+
+        DB::transaction(function () use ($request, $rutaId) {
+            foreach ($request->orden as $posicion => $detalleId) {
+                $nuevoOrden = $posicion + 1;
+
+                // 1. Actualiza la ruta del día
+                DB::table('ruta_detalles')
+                    ->where('id', $detalleId)
+                    ->where('ruta_id', $rutaId)
+                    ->update([
+                        'orden'      => $nuevoOrden,
+                        'updated_at' => now(),
+                    ]);
+
+                // 2. Guarda el orden FIJO directamente en la venta (permanente)
+                $ventaId = DB::table('ruta_detalles')
+                    ->where('id', $detalleId)
+                    ->value('venta_id');
+
+                if ($ventaId) {
+                    DB::table('ventas')
+                        ->where('id', $ventaId)
+                        ->update([
+                            'orden_cobro' => $nuevoOrden,
+                            'updated_at'  => now(),
+                        ]);
+                }
+            }
+        });
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Orden fijo de cobranza guardado correctamente.'
+        ]);
+    }
+
+    /**
+     * Crea o sincroniza automáticamente la ruta del día con las ventas agendadas
+     * y redirige a la vista móvil para ordenar la cola de cobro.
+     */
+    public function ordenarAgenda(Request $request)
+    {
+        $user = auth()->user();
+        $fecha = $request->input('fecha', date('Y-m-d'));
+        $cobradorParam = $request->input('cobrador_id', $user->id);
+
+        // Si el admin está viendo "todos", usamos su propio ID o el primero que tenga cobros ese día
+        $fechaCobroV = $this->getFechaCobroSql('v');
+
+        $ventasDelDia = DB::table('ventas as v')
+            ->where('v.status', 'Pendiente')
+            ->where('v.saldo_restante', '>', 0)
+            ->whereRaw("{$fechaCobroV} = ?", [$fecha])
+            ->when($cobradorParam !== 'todos', fn ($q) => $q->where('v.cobrador_id', $cobradorParam))
+            ->get();
+
+        if ($ventasDelDia->isEmpty()) {
+            return redirect()->route('rutas.index', ['fecha' => $fecha, 'cobrador_id' => $cobradorParam])
+                ->with('error', 'No hay ventas agendadas para ordenar en esta fecha.');
+        }
+
+        $cobradorIdFinal = ($cobradorParam !== 'todos')
+            ? $cobradorParam
+            : ($ventasDelDia->first()->cobrador_id ?? $user->id);
+
+        // Buscar si ya existe una ruta para ese cobrador y fecha; si no, crearla
+        $ruta = Ruta::firstOrCreate(
+            [
+                'cobrador_id' => $cobradorIdFinal,
+                'fecha_ruta'  => $fecha,
+            ],
+            [
+                'nombre' => 'Ruta ' . Carbon::parse($fecha)->format('d/m/Y'),
+                'status' => 'Pendiente',
+            ]
+        );
+
+        // Asegurar que cada venta del día exista en ruta_detalles sin duplicar
+        $maxOrden = (int) RutaDetalle::where('ruta_id', $ruta->id)->max('orden');
+
+        foreach ($ventasDelDia as $venta) {
+            $existe = RutaDetalle::where('ruta_id', $ruta->id)
+                ->where('venta_id', $venta->id)
+                ->exists();
+
+            if (!$existe) {
+                $ordenInicial = ($venta->orden_cobro > 0) ? (int) $venta->orden_cobro : ++$maxOrden;
+                RutaDetalle::create([
+                    'ruta_id'        => $ruta->id,
+                    'venta_id'       => $venta->id,
+                    'orden'          => $ordenInicial,
+                    'monto_sugerido' => $venta->saldo_restante,
+                    'status'         => 'Pendiente',
+                ]);
+            }
+        }
+
+        return redirect()->route('rutas.ordenar', $ruta->id);
     }
 }

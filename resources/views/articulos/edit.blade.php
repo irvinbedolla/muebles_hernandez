@@ -17,7 +17,7 @@
         </div>
     </div>
 
-    <form action="{{ route('articulos.update', $articulo->id) }}" method="POST">
+    <form action="{{ route('articulos.update', $articulo->id) }}" method="POST" enctype="multipart/form-data">
         @csrf
         @method('PUT')
         
@@ -59,6 +59,32 @@
                 <div class="col-md-12">
                     <label class="form-label fw-semibold text-secondary small">Descripción del Artículo</label>
                     <textarea name="descripcion" class="form-control bg-light rounded-3" rows="2">{{ old('descripcion', $articulo->descripcion) }}</textarea>
+                </div>
+
+                <div class="col-12 mt-3">
+                    <label class="form-label fw-bold text-dark">
+                        Imagen del Producto <span class="text-muted fw-normal">(Opcional, máx. 2MB)</span>
+                    </label>
+                    <input type="file"
+                           name="imagen"
+                           id="input_imagen_articulo"
+                           class="form-control rounded-3"
+                           accept="image/jpeg,image/png,image/webp"
+                           onchange="previsualizarImagenArticulo(this)">
+
+                    <!-- Vista previa local si el usuario selecciona una nueva foto -->
+                    <div id="contenedor_preview_img" class="mt-2 d-none">
+                        <small class="text-primary fw-semibold d-block mb-1">Nueva imagen seleccionada:</small>
+                        <img id="preview_img_articulo" src="" alt="Vista previa" class="img-thumbnail rounded-3" style="max-height: 150px;">
+                    </div>
+
+                    <!-- Muestra la foto actual si el artículo ya tiene una guardada -->
+                    @if(!empty($articulo->imagen))
+                        <div class="mt-2">
+                            <small class="text-muted d-block mb-1">Imagen actual guardada:</small>
+                            <img src="{{ route('archivo.ver', $articulo->imagen) }}" alt="Imagen actual" class="img-thumbnail rounded-3" style="max-height: 120px;">
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -157,6 +183,22 @@ function recalcularPrecios() {
     if (inputContado) {
         const precioContado = Math.round((precioMes1 * 0.95) * 100) / 100;
         inputContado.value = precioContado.toFixed(2);
+    }
+}
+
+function previsualizarImagenArticulo(input) {
+    const cont = document.getElementById('contenedor_preview_img');
+    const img  = document.getElementById('preview_img_articulo');
+    if (input.files && input.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            img.src = e.target.result;
+            cont.classList.remove('d-none');
+        };
+        reader.readAsDataURL(input.files[0]);
+    } else {
+        img.src = '';
+        cont.classList.add('d-none');
     }
 }
 </script>

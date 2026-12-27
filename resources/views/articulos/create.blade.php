@@ -34,7 +34,7 @@
         </div>
     </div>
 
-    <form action="{{ route('articulos.store') }}" method="POST">
+    <form action="{{ route('articulos.store') }}" method="POST" enctype="multipart/form-data">
         @csrf
         
         <!-- DATOS GENERALES -->
@@ -75,6 +75,15 @@
                 <div class="col-md-12">
                     <label class="form-label fw-semibold text-secondary small">Descripción del Artículo</label>
                     <textarea name="descripcion" class="form-control bg-light rounded-3" rows="2" placeholder="Detalles de materiales, color o dimensiones">{{ old('descripcion') }}</textarea>
+                </div>
+
+                <div class="col-12 mt-3">
+                    <label class="form-label fw-bold text-dark">Imagen del Producto <span class="text-muted fw-normal">(Opcional, máx. 2MB)</span></label>
+                    <input type="file" name="imagen" id="input_imagen_articulo" class="form-control rounded-3" accept="image/jpeg,image/png,image/webp" onchange="previsualizarImagenArticulo(this)">
+
+                    <div id="contenedor_preview_img" class="mt-2 d-none">
+                        <img id="preview_img_articulo" src="" alt="Vista previa" class="img-thumbnail rounded-3" style="max-height: 150px;">
+                    </div>
                 </div>
             </div>
         </div>
@@ -179,6 +188,22 @@
         if (inputContado) {
             const precioContado = Math.round((precioMes1 * 0.95) * 100) / 100;
             inputContado.value = precioContado.toFixed(2);
+        }
+    }
+
+    function previsualizarImagenArticulo(input) {
+        const cont = document.getElementById('contenedor_preview_img');
+        const img  = document.getElementById('preview_img_articulo');
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                img.src = e.target.result;
+                cont.classList.remove('d-none');
+            };
+            reader.readAsDataURL(input.files[0]);
+        } else {
+            img.src = '';
+            cont.classList.add('d-none');
         }
     }
 

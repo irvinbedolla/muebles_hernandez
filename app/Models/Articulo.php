@@ -14,7 +14,7 @@ class Articulo extends Model
     protected $fillable = [
         'id', 'nombre', 'marca', 'modelo', 'barras', 'n_serie', 
         'descripcion', 'categoria', 'pcompra', 'pcontado', 
-        'pcredito', 'porcentaje', 'stock_min'
+        'pcredito', 'porcentaje', 'stock_min', 'imagen',
     ];
 
     // Relación con los precios calculados por meses
