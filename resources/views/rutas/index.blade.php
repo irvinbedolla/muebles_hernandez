@@ -31,10 +31,18 @@
                     <i class="bi bi-arrow-clockwise"></i>
                 </button>
                 @if($cuentas->count() > 0)
-                    <a href="{{ route('rutas.ordenarAgenda', ['fecha' => $fechaSeleccionada, 'cobrador_id' => $cobradorId]) }}"
-                    class="btn btn-warning text-dark rounded-3 fw-bold px-3 py-2">
-                        <i class="bi bi-list-ol me-1"></i> Ordenar Cobros
-                    </a>
+                    @if(!$esAdmin || $cobradorId !== 'todos')
+                        <a href="{{ route('rutas.ordenarAgenda', ['fecha' => $fechaSeleccionada, 'cobrador_id' => $cobradorId]) }}"
+                        class="btn btn-warning text-dark rounded-3 fw-bold px-3 py-2">
+                            <i class="bi bi-list-ol me-1"></i> Ordenar Cobros
+                        </a>
+                    @else
+                        <button type="button"
+                                class="btn btn-outline-warning text-dark rounded-3 fw-bold px-3 py-2"
+                                onclick="alert('Selecciona un cobrador específico en el filtro superior para ordenar su ruta.');">
+                            <i class="bi bi-list-ol me-1"></i> Ordenar por Cobrador
+                        </button>
+                    @endif
                 @endif
             </div>
         </div>

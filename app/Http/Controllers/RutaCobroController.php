@@ -118,6 +118,7 @@ class RutaCobroController extends Controller
 
         // En el orderBy (aplica tanto para Agenda como para Atrasados):
         $cuentas = $query
+            ->orderBy('v.cobrador_id', 'asc')
             ->orderByRaw('CASE WHEN v.orden_cobro IS NULL OR v.orden_cobro = 0 THEN 999999 ELSE v.orden_cobro END ASC')
             ->orderBy('c.colonia', 'asc')
             ->orderByRaw("{$fechaCobroV} asc")
@@ -713,31 +714,32 @@ class RutaCobroController extends Controller
     {
         $user = auth()->user();
         $fecha = $request->input('fecha', date('Y-m-d'));
-        $cobradorParam = $request->input('cobrador_id', $user->id);
+        $cobradorParam = $user->isAdmin() ? $request->input('cobrador_id') : $user->id;
 
-        // Si el admin está viendo "todos", usamos su propio ID o el primero que tenga cobros ese día
+        // Si el admin intenta ordenar estando en "todos", lo regresamos con un aviso
+        if (empty($cobradorParam) || $cobradorParam === 'todos') {
+            return redirect()->route('rutas.index', ['fecha' => $fecha, 'cobrador_id' => 'todos'])
+                ->with('error', 'Selecciona un cobrador específico para ordenar su ruta.');
+        }
+
         $fechaCobroV = $this->getFechaCobroSql('v');
 
         $ventasDelDia = DB::table('ventas as v')
             ->where('v.status', 'Pendiente')
             ->where('v.saldo_restante', '>', 0)
+            ->where('v.cobrador_id', $cobradorParam)
             ->whereRaw("{$fechaCobroV} = ?", [$fecha])
-            ->when($cobradorParam !== 'todos', fn ($q) => $q->where('v.cobrador_id', $cobradorParam))
             ->get();
 
         if ($ventasDelDia->isEmpty()) {
             return redirect()->route('rutas.index', ['fecha' => $fecha, 'cobrador_id' => $cobradorParam])
-                ->with('error', 'No hay ventas agendadas para ordenar en esta fecha.');
+                ->with('error', 'No hay ventas agendadas para este cobrador en esta fecha.');
         }
 
-        $cobradorIdFinal = ($cobradorParam !== 'todos')
-            ? $cobradorParam
-            : ($ventasDelDia->first()->cobrador_id ?? $user->id);
-
-        // Buscar si ya existe una ruta para ese cobrador y fecha; si no, crearla
+        // Ruta exclusiva de este cobrador y esta fecha
         $ruta = Ruta::firstOrCreate(
             [
-                'cobrador_id' => $cobradorIdFinal,
+                'cobrador_id' => $cobradorParam,
                 'fecha_ruta'  => $fecha,
             ],
             [
@@ -746,7 +748,6 @@ class RutaCobroController extends Controller
             ]
         );
 
-        // Asegurar que cada venta del día exista en ruta_detalles sin duplicar
         $maxOrden = (int) RutaDetalle::where('ruta_id', $ruta->id)->max('orden');
 
         foreach ($ventasDelDia as $venta) {

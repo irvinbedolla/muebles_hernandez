@@ -492,9 +492,11 @@ class AbonoController extends Controller
                 if (Schema::hasColumn('ventas', 'saldo_restante'))     $dataUpdate['saldo_restante'] = 0;
                 if (Schema::hasColumn('ventas', 'venta_restante'))     $dataUpdate['venta_restante'] = 0;
                 if (Schema::hasColumn('ventas', 'fecha_proximo_pago')) $dataUpdate['fecha_proximo_pago'] = null;
+
                 if (Schema::hasColumn('ventas', 'fecha_final_pago')) {
-                    $dataUpdate['fecha_final_pago'] = ($nuevoSaldo <= 0) ? null : $nuevaFechaPago;
+                    $dataUpdate['fecha_final_pago'] = $dataUpdate['fecha_proximo_pago'];
                 }
+
                 if (Schema::hasColumn('ventas', 'nota_cobranza'))      $dataUpdate['nota_cobranza'] = null;
 
                 DB::table('ventas')->where('id', $venta->id)->update($dataUpdate);
